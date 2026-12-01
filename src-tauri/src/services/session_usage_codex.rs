@@ -2832,6 +2832,7 @@ mod tests {
                     let mut expected = vec![expected_row(1, 100, 10), expected_row(2, 100, 10)];
                     assert_eq!(read_rows()?, expected);
                     assert_eq!(sync_test_file(&db, &replacement, &files)?.imported, 0);
+                    std::thread::sleep(std::time::Duration::from_millis(10));
                     {
                         let mut file = fs::OpenOptions::new()
                             .append(true)
@@ -2845,7 +2846,11 @@ mod tests {
                         .unwrap();
                     }
                     let appended = sync_test_file(&db, &replacement, &files)?;
-                    assert_eq!((appended.imported, appended.deferred), (1, false));
+                    assert_eq!(
+                        (appended.imported, appended.deferred),
+                        (1, false),
+                        "append {ancestry}/{history_base}/{ancestor_available}"
+                    );
                     expected.push(expected_row(3, 150, 15));
                     assert_eq!(read_rows()?, expected);
                     assert_eq!(get_sync_state(&db, &replacement.to_string_lossy())?.1, 4);
