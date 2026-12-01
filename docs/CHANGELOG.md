@@ -2,6 +2,16 @@
 
 本文件只记录 AjianNie/cc-switch-cli fork 自身发布的变更。已合并的 CLI PR 会标明来源仓库和编号；桌面版参考修复会单独标注，不收录原 CLI 仓库未由本 fork 采纳的常规更新。
 
+## PR 评估进度
+
+此区记录已检查但未完整合并的候选修复，避免后续维护者重复扫描 CLI 与桌面版仓库。结论变化时更新本区。
+
+- **CLI PR #266 — 已采纳到 v5.11.5**：Claude 深链会丢弃内嵌配置中的自定义环境变量，且不接受 `ANTHROPIC_API_KEY`。本 fork 已移植自定义字段保留和 API-key 回退，并以 deeplink 单元测试覆盖字段优先级及空 token 回退。
+- **CLI PR #264 — 部分采纳到 v5.11.5**：当前实现已覆盖较小 delta 修正和智谱窗口分类，没有重复移植这些部分；新增按解析后主机名选择智谱区域 endpoint，并以 coding-plan 单元测试覆盖中国站、国际站和查询参数误判。
+- **CLI PR #297 — 暂不处理**：涉及 Codex 故障转移目标的路由配置与凭据边界，改动复杂且可能与其他状态处理交叉。后续评估前先对照桌面版 `farion1231/cc-switch`，在完成对照前不移植。
+- **CLI PR #339 — 不适用于当前 fork**：它修复 takeover 期间更新 Claude common config 后实时设置未刷新；当前 fork 的 Claude common-config API 已拒绝此操作，要求通过供应商配置编辑器修改，因此该触发路径不存在。
+- **CLI PR #322 — 按用户要求排除**：未评估、未采纳，不纳入本轮实现。
+
 ## [Unreleased]
 
 ## [5.11.5] - 2026-12-01
@@ -14,6 +24,8 @@
 - **自动故障转移**：修复半开探测许可泄漏、供应商凭证串用和非交互激活失败后的非原子恢复。
 - **Claude 启动与使用量**：临时启动时隔离全局凭证，并将 Workflow 子代理 transcript 纳入使用量扫描。
 - **TUI 与安装器**：在供应商视图中遮蔽 API key；拒绝目录或悬空链接作为安装目标。
+- **Claude 深链导入**：保留内嵌配置中的自定义环境变量；当 `ANTHROPIC_AUTH_TOKEN` 为空时回退到 `ANTHROPIC_API_KEY`。来源为 CLI PR [#266](https://github.com/SaladDay/cc-switch-cli/pull/266)。
+- **智谱配额查询**：根据供应商配置 URL 的主机名选择中国站或国际站额度接口，避免区域不匹配导致查询失败。部分采纳 CLI PR [#264](https://github.com/SaladDay/cc-switch-cli/pull/264)，Claude 流式用量修正已有等效实现。
 
 ### 已采纳的 CLI 仓库 PR
 
@@ -28,6 +40,8 @@
 - [#584](https://github.com/SaladDay/cc-switch-cli/pull/584)：避免 Claude 临时启动继承全局凭证。
 - [#585](https://github.com/SaladDay/cc-switch-cli/pull/585)：在 TUI 供应商视图中遮蔽 API key。
 - [#498](https://github.com/SaladDay/cc-switch-cli/pull/498)：扫描 Claude Workflow 子代理 transcript。
+- [#266](https://github.com/SaladDay/cc-switch-cli/pull/266)：保留 Claude 深链内嵌配置中的自定义环境变量，并支持 `ANTHROPIC_API_KEY`。
+- [#264](https://github.com/SaladDay/cc-switch-cli/pull/264)：部分采纳，仅补智谱区域 endpoint 选择；Claude 流式用量修正已有等效实现。
 
 ### 桌面版参考与本 fork 修复
 

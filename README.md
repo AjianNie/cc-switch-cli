@@ -106,7 +106,7 @@ curl -fsSL https://raw.githubusercontent.com/AjianNie/cc-switch-cli/main/install
 
 默认安装到 `~/.local/bin`。设置 `CC_SWITCH_INSTALL_DIR` 可自定义目录；已有可执行文件时，可设置 `CC_SWITCH_FORCE=1` 允许覆盖。Release 仅提供 Linux GNU/glibc 安装包，支持 AMD64/x64（`x86_64`）和 ARM64（`aarch64`）。
 
-手动下载时，请从 [最新 Release](https://github.com/AjianNie/cc-switch-cli/releases/latest) 选择对应架构的 `cc-switch-cli-<版本>-linux-x64.tar.gz` 或 `cc-switch-cli-<版本>-linux-arm64.tar.gz`。
+手动下载时，请从 [最新 Release](https://github.com/AjianNie/cc-switch-cli/releases/latest) 选择 `cc-switch-cli-linux-x64.tar.gz` 或 `cc-switch-cli-linux-arm64.tar.gz`。
 
 macOS 和 Windows 当前没有预编译 Release 包，请从源码构建。
 
