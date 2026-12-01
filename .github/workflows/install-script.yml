@@ -32,7 +32,7 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 2
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Test existing installation targets
         working-directory: src-tauri
         run: bash ../tests/install/test_unix_target.sh
@@ -50,7 +50,7 @@ jobs:
         shell: ${{ matrix.shell }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Smoke test install.ps1 against the latest release
         env:
