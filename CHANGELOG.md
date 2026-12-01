@@ -9,15 +9,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [5.11.5] - 2026-12-01
+
 ### Fixed
 
-- **Database / Compatibility**: Support upstream database schema 27 for local startup and WebDAV/S3 restore, including snapshots from CC Switch desktop v4.0.34 through v4.0.40, fixing `Remote database schema is too new (27); this app supports up to 26`. Preserve the upstream skill repository host columns through migrations, CLI edits and sync round-trips. As upstream does, adding a GitHub repository with the same owner/name as a synced non-GitHub repository replaces it, a GitHub install no longer reuses a non-GitHub skill with the same name, and synced non-GitHub repositories stop the CLI from re-adding the default repositories. Addresses [#576](https://github.com/SaladDay/cc-switch-cli/issues/576).
-- **Codex**: Keep a `codex login --with-api-key` login when switching to a third-party provider. The imported live setup's key was treated as leftover relay residue, so `auth.json` was deleted without being stashed and never came back.
+- **Codex / Responses**: Normalize native Responses tool-output receipts that lack `call_id` before forwarding to third-party providers, preserving receipt text and media while leaving valid `previous_response_id` continuations untouched. Repair malformed streamed tool-call identities and late arguments.
+- **Codex / Context budgets**: Preserve live `model_context_window`, `model_auto_compact_token_limit` and `tool_output_token_limit` through proxy hot switches when the selected provider does not define replacements.
+- **Codex / Provider configuration**: Preserve imported Codex provider configuration fields, including WebSocket and retry settings, and retain native API-key login credentials when switching providers.
+- **Codex / Session history**: Handle replacement rollouts and paginated parent history during usage imports.
+- **Proxy / Automatic failover**: Release abandoned half-open probes, isolate provider credentials in failover snapshots, and make non-interactive activation rollback atomic.
+- **Claude / Temporary launch**: Prevent global provider credentials and model settings from leaking into temporary launches.
+- **TUI / Credentials**: Mask API keys in provider views.
+- **Usage / Claude**: Include Workflow subagent transcripts in usage scans.
+- **Installer**: Reject directory and broken-link executable targets instead of reporting a successful installation without installing the binary.
 
-### Upgrade notes
+### Release assets
 
-- Upgrade all CLI devices and containers before sharing a schema-27 database. CLI v5.11.4 and earlier cannot open the upgraded database. Databases newer than schema 27, including upstream development schema 28, are still rejected.
-- This release adds database compatibility, not GitLab skill repository management in the CLI.
+- Linux x64 and ARM64 binaries are available in glibc and musl builds, with SHA-256 files and the installer script.
 
 ## [5.11.4] - 2026-11-17
 

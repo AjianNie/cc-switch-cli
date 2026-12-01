@@ -9128,6 +9128,32 @@ wire_api = "responses"
         );
     }
 
+    #[test]
+    #[serial]
+    fn codex_hot_switch_preserves_live_budgets_only_when_target_omits_them() {
+        let temp_home = TempDir::new().expect("create temp home");
+        let _env = TestHomeEnvGuard::set(temp_home.path());
+
+        let mut target = json!({
+            "config": "model_context_window = 700000\nmodel_provider = \"target\"\n"
+        });
+        let current = json!({
+            "config": "model_context_window = 600000\nmodel_auto_compact_token_limit = 520000\ntool_output_token_limit = 24000\n"
+        });
+
+        ProxyService::preserve_toml_mcp_servers_from_existing_config(&mut target, &current)
+            .expect("merge user-owned Codex budgets into target snapshot");
+        let merged = toml::from_str::<toml::Value>(target["config"].as_str().unwrap())
+            .expect("parse merged target config");
+
+        assert_eq!(merged["model_context_window"].as_integer(), Some(700_000));
+        assert_eq!(
+            merged["model_auto_compact_token_limit"].as_integer(),
+            Some(520_000)
+        );
+        assert_eq!(merged["tool_output_token_limit"].as_integer(), Some(24_000));
+    }
+
     #[tokio::test]
     #[serial]
     async fn hot_switch_codex_provider_refreshes_restore_backup_to_selected_provider() {
