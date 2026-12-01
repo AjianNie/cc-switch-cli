@@ -261,6 +261,14 @@ impl RequestForwarder {
             Some(api_format) => claude_api_format_needs_transform(api_format),
             None => adapter.needs_transform(provider),
         };
+        let codex_native_responses = matches!(app_type, AppType::Codex)
+            && !codex_responses_to_chat
+            && !codex_responses_to_anthropic
+            && !provider.is_codex_official()
+            && matches!(
+                endpoint.split_once('?').map_or(endpoint, |(path, _)| path),
+                "/responses" | "/v1/responses" | "/responses/compact" | "/v1/responses/compact"
+            );
 
         if is_claude_request && needs_transform {
             upstream_endpoint = rewrite_claude_transform_endpoint(
@@ -381,6 +389,11 @@ impl RequestForwarder {
                     filtered_body = prepare_upstream_request_body(filtered_body);
                 }
             }
+        }
+        if codex_native_responses {
+            super::super::providers::codex_responses_request_compat::normalize_call_id_less_tool_outputs(
+                &mut filtered_body,
+            );
         }
         let force_identity_encoding = needs_transform
             || codex_responses_to_chat

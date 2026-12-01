@@ -1779,6 +1779,91 @@ async fn non_managed_upstream_allows_proxy_managed_placeholder_guard() {
 }
 
 #[tokio::test]
+async fn codex_native_responses_normalizes_call_less_receipts_before_forwarding() {
+    let (base_url, hits, bodies, server) =
+        spawn_scripted_upstream(vec![(StatusCode::OK, json!({"ok": true}))]).await;
+    let provider = codex_provider(&base_url);
+    let (_db, router) = test_router().await;
+    let forwarder = RequestForwarder::new(router).expect("create forwarder");
+    let original = json!({
+        "model": "gpt-5.6",
+        "previous_response_id": "resp_previous",
+        "input": [
+            {"type": "function_call_output", "id": "fco_1", "output": "delegated task"},
+            {"type": "function_call_output", "call_id": "call_previous", "output": "paired result"}
+        ]
+    });
+
+    let response = forwarder
+        .forward_buffered_response(
+            &AppType::Codex,
+            "/responses",
+            original,
+            &HeaderMap::new(),
+            vec![provider],
+            ForwardOptions {
+                max_retries: 0,
+                request_timeout: Some(Duration::from_secs(2)),
+                bypass_circuit_breaker: true,
+            },
+            RectifierConfig::default(),
+        )
+        .await
+        .expect("native Responses request should succeed");
+
+    assert_eq!(response.response.status, StatusCode::OK);
+    assert_eq!(hits.count.load(Ordering::SeqCst), 1);
+    let sent = bodies.lock().await;
+    let input = sent[0]["input"].as_array().expect("forwarded input");
+    assert_eq!(input[0]["type"], "message");
+    assert_eq!(input[0]["role"], "user");
+    assert_eq!(
+        input[0]["content"][0]["text"],
+        "[tool_result without a matching tool_call]\ndelegated task"
+    );
+    assert_eq!(
+        input[1],
+        json!({"type": "function_call_output", "call_id": "call_previous", "output": "paired result"})
+    );
+    assert_eq!(sent[0]["previous_response_id"], "resp_previous");
+
+    server.abort();
+}
+
+#[tokio::test]
+async fn codex_official_responses_keeps_call_less_outputs_unchanged() {
+    let provider_url = "https://api.openai.com";
+    let mut provider = codex_provider(provider_url);
+    provider.category = Some("official".to_string());
+    let (_db, router) = test_router().await;
+    let forwarder = RequestForwarder::new(router).expect("create forwarder");
+    let original = json!({
+        "model": "gpt-5.6",
+        "input": [{"type": "function_call_output", "output": "receipt"}]
+    });
+
+    let request = forwarder
+        .prepare_request(
+            &AppType::Codex,
+            &provider,
+            "/responses",
+            &original,
+            &HeaderMap::new(),
+            ForwardOptions {
+                max_retries: 0,
+                request_timeout: Some(Duration::from_secs(2)),
+                bypass_circuit_breaker: true,
+            },
+        )
+        .await
+        .expect("prepare official Codex request")
+        .build()
+        .expect("build official Codex request");
+
+    assert_eq!(request_body_json(&request), original);
+}
+
+#[tokio::test]
 async fn codex_chat_prepare_request_rewrites_responses_to_chat_completions() {
     let mut provider = codex_chat_provider("https://example.com/v1", "deepseek-chat");
     provider
