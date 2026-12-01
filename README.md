@@ -1,476 +1,303 @@
-![CC-Switch CLI — one switchboard for every AI CLI](assets/screenshots/hero.png)
+![CC-Switch CLI，一个面向所有 AI CLI 的统一控制台](assets/screenshots/hero.png)
 
 <div align="center">
 
 ## CC-Switch CLI
 
-**Manage Claude Code, Codex, Gemini, OpenCode, Hermes, OpenClaw, and Pi from one interactive TUI or scriptable CLI.**
+**通过交互式 TUI 或脚本化 CLI，统一管理 Claude Code、Codex、Gemini、OpenCode、Hermes、OpenClaw 和 Pi。**
 
-[![Version](https://img.shields.io/badge/version-5.11.5-blue.svg)](https://github.com/saladday/cc-switch-cli/releases)
-[![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg)](https://github.com/saladday/cc-switch-cli/releases)
+[![Version](https://img.shields.io/badge/version-5.11.5-blue.svg)](https://github.com/AjianNie/cc-switch-cli/releases)
+[![Prebuilt binaries](https://img.shields.io/badge/prebuilt-Linux%20x64%20%7C%20ARM64-lightgrey.svg)](https://github.com/AjianNie/cc-switch-cli/releases)
 [![Built with Rust](https://img.shields.io/badge/built%20with-Rust-orange.svg)](https://www.rust-lang.org/)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
-<a href="https://trendshift.io/repositories/22544" target="_blank"><img src="https://trendshift.io/api/badge/repositories/22544" alt="SaladDay%2Fcc-switch-cli | Trendshift" style="width: 250px; height: 55px;" width="250" height="55"/></a>
-
-English | [中文](README_ZH.md) | [日本語](README_JA.md)
+中文
 
 </div>
 
 ---
 
-## 📖 About
+## 📖 关于本项目
 
-This project is a **CLI fork** of [CC-Switch](https://github.com/farion1231/cc-switch).
-
-🔄 The WebDAV sync feature is fully compatible with the upstream project.
+本项目是原版 [CC-Switch](https://github.com/farion1231/cc-switch) 的 **CLI 分支**。🔄 WebDAV 同步功能与上游项目完全兼容。
 
 
-**Changelog:** [CHANGELOG.md](CHANGELOG.md)
+**更新日志：** [CHANGELOG.md](CHANGELOG.md)
 
 ---
 
-## ❤️ Sponsor
-
-<table>
-  <tr>
-<td width="180"><a href="https://88api.ai/sign-up?aff=TeNl"><img src="assets/partners/logos/88api-banner-en.jpg" alt="88API" width="150"></a></td>
-<td>Thanks to 88API Token Aggregation Platform for sponsoring this project! 88API is a one-stop multi-model API platform operated by a Hong Kong company, built mainly for developers, creators and AI application users. A unified interface gives access to text, image, speech and video models, covering common workflows such as AI coding, smart translation, content creation, voice-over, image generation and video generation. You can add it as a provider and switch to it right inside CC-Switch CLI. 88API supports major international payment methods, can issue invoices, and provides enterprise-grade stable service. Register via <a href="https://88api.ai/sign-up?aff=TeNl">this link</a> to receive exclusive bonus credits!</td>
-</tr>
-  <tr>
-<td width="180"><a href="https://go.apimart.ai/gh-cc-switch-cli"><img src="assets/partners/logos/apimart.png" alt="APIMart" width="150"></a></td>
-<td>Thanks to APIMart for sponsoring this project! APIMart is a low-cost API platform for AI image &amp; video generation — GPT-Image-2 from $0.006/image, 160+ images per dollar. One async API covers both image and video: submit a task, get an ID, fetch results via polling or callback. Batch tens of thousands of images without timeouts, switch models without changing code. Pay-as-you-go with no monthly fee — <a href="https://go.apimart.ai/gh-cc-switch-cli">sign up here</a> to get started.</td>
-</tr>
-  <tr>
-    <td width="180">
-      <a href="https://cubence.com/signup?code=SC3M1CAH&source=ccscli">
-        <img src="assets/partners/logos/cubence.png" alt="Cubence" width="150">
-      </a>
-    </td>
-    <td>
-      Thanks to <b>Cubence</b> for sponsoring this project! Cubence is an API relay service provider dedicated to offering stable and efficient services to its customers. Operating since September 2025, it has provided support for various models such as Claude code, Codex, and Gemini. Register via <a href="https://cubence.com/signup?code=SC3M1CAH&source=ccscli">this link</a> and use the <code>CCSCLI</code> discount code when topping up to enjoy a 10% discount.
-    </td>
-  </tr>
-  <tr>
-    <td width="180">
-      <a href="https://proxy-seller.com/">
-        <img src="assets/partners/logos/proxy-seller.png" alt="Proxy-Seller" width="150">
-      </a>
-    </td>
-    <td>
-      <a href="https://proxy-seller.com/"><b>Proxy-Seller</b></a>: residential, ISP, datacenter (IPv4/IPv6) and mobile proxies with API access, for scraping, automation and geo-specific workflows. Use code <b><code>CCSCLI</code></b> at checkout for <b>15% off</b>.
-    </td>
-  </tr>
-  <tr>
-    <td width="180">
-      <a href="https://www.openmodel.ai/?ref=JGDNqZl8">
-        <img src="assets/partners/logos/openmodel.jpg" alt="OpenModel" width="150">
-      </a>
-    </td>
-    <td>
-      One API, every top model! <a href="https://www.openmodel.ai/?ref=JGDNqZl8"><b>OpenModel</b></a> is a production-grade, high-availability AI API gateway that makes your applications truly fast and stable: automatic failover, smart routing to the best-performing channel, and a production-grade SLA. An SLA that far surpasses any single provider — making stability your core competitive advantage. Works directly with Claude Code, Codex, and Gemini CLI. Register via <a href="https://www.openmodel.ai/?ref=JGDNqZl8">this link</a> to get started.
-    </td>
-  </tr>
-
-
-  <tr>
-    <td width="180">
-      <a href="https://www.packyapi.com/register?aff=cc-switch-cli">
-        <img src="assets/partners/logos/packycode.png" alt="PackyCode" width="150">
-      </a>
-    </td>
-    <td>
-      Thanks to <b>PackyCode</b> for sponsoring this project! PackyCode is a reliable and efficient API relay service provider, offering relay services for Claude Code, Codex, Gemini, and more. <br/>
-      PackyCode provides special discounts for our software users: register via <a href="https://www.packyapi.com/register?aff=cc-switch-cli">this link</a> and use promo code <code>cc-switch-cli</code> when recharging to get <b>10% off</b>.
-    </td>
-  </tr>
-  <tr>
-    <td width="180">
-      <a href="https://www.ipwo.net/?ref=githubswitchcli">
-        <img src="assets/partners/logos/ipwo.png" alt="IPWO" width="150">
-      </a>
-    </td>
-    <td>
-      Thanks to <b>IPWO</b> for sponsoring this project! IPWO offers a free trial and access to over <b>90 million active residential IPs across 195+ countries and regions</b>. It supports rotating, static, and unlimited-bandwidth residential proxies, with HTTP(S) and SOCKS5 compatibility.<br/>
-      From AI tool development and cross-region network access to API debugging and data collection, IPWO gives developers flexible residential proxy options for applications in different regions.<br/>
-      Visit <a href="https://www.ipwo.net/?ref=githubswitchcli">IPWO</a> and use promo code <code>0200</code> for <b>10% off</b>.
-    </td>
-  </tr>
-  <tr>
-    <td width="180">
-      <a href="https://ddshub.short.gy/ccscli">
-        <img src="assets/partners/logos/DDSHub.png" alt="DDS" width="150">
-      </a>
-    </td>
-    <td>
-      Thanks to <b>DDS</b> for sponsoring this project! DDS Hub is a reliable and high-performance Claude API proxy service. DDS Hub provides cost-effective domestic Claude direct acceleration services for both individual and enterprise users. We offer stable and low-latency Claude Max number pools, with full support for <b>Claude Haiku, Opus, Sonnet</b> and other flagship models. Invoices are available for recharges of 1000 RMB or more. Enterprise customers can also enjoy customized grouping and dedicated technical support services. <br/>
-      Exclusive benefit for CC-Switch CLI users: register via <a href="https://ddshub.short.gy/ccscli">this link</a> and enjoy <b>an extra 10% credit</b> on your first recharge (please contact the group admin to claim after recharging)!
-    </td>
-  </tr>
-</table>
-
 ---
 
-## 📸 Screenshots
+## 📸 截图预览
 
 <div align="center">
-  <h3>Home</h3>
-  <img src="assets/screenshots/home-en.png" alt="Home" width="70%"/>
+  <h3>首页</h3>
+  <img src="assets/screenshots/home-zh.png" alt="首页" width="70%"/>
 </div>
 
 <br/>
 
 <table>
   <tr>
-    <th>Switch</th>
-    <th>Settings</th>
+    <th>切换</th>
+    <th>设置</th>
   </tr>
   <tr>
-    <td><img src="assets/screenshots/switch-en.png" alt="Switch" width="100%"/></td>
-    <td><img src="assets/screenshots/settings-en.png" alt="Settings" width="100%"/></td>
+    <td><img src="assets/screenshots/switch-zh.png" alt="切换" width="100%"/></td>
+    <td><img src="assets/screenshots/settings-zh.png" alt="设置" width="100%"/></td>
   </tr>
 </table>
 
-## 🚀 Quick Start
+## 🚀 快速开始
 
-**TUI Mode (Recommended)**
+**TUI 模式（推荐）**
 ```bash
 cc-switch
 ```
-Use the full-screen interface to switch providers, manage accounts, review sessions, and inspect proxy status.
+使用全屏界面切换供应商、管理账号、查看会话并检查代理状态。
 
-**Command-Line Mode**
+**命令行模式**
 ```bash
-cc-switch provider list              # List providers
-cc-switch provider switch <id>       # Switch provider
-cc-switch use <id>                   # Switch provider (shortcut)
-cc-switch provider export <id>       # Export a Claude provider to a standalone settings file
-cc-switch provider stream-check <id> # Check provider stream health
-cc-switch start claude <id>          # Launch Claude with this provider without switching globally
-cc-switch start codex <id>           # Launch Codex with this provider without switching globally
-cc-switch start codex <id> --shared-sessions # Share persistent Codex history across providers
-cc-switch start claude <id> --dry-run # Preview the launch without starting Claude
-cc-switch auth list                  # List managed ChatGPT/Codex OAuth accounts
-cc-switch sessions list --all        # Review saved assistant sessions
-cc-switch sessions sync-usage --all  # Import local session token/cost usage
-cc-switch config webdav show         # Inspect WebDAV sync settings
-cc-switch env tools                  # Check local CLI tools
-cc-switch mcp sync                   # Sync MCP servers
-cc-switch proxy show                 # Inspect proxy routes and status
+cc-switch provider list              # 列出供应商
+cc-switch provider switch <id>       # 切换供应商
+cc-switch use <id>                   # 切换供应商（快捷命令）
+cc-switch provider export <id>       # 导出 Claude 供应商为独立 settings 文件
+cc-switch provider stream-check <id> # 检查供应商流式健康
+cc-switch start claude <id>          # 用指定供应商启动 Claude，不切换全局供应商
+cc-switch start codex <id>           # 用指定供应商启动 Codex，不切换全局供应商
+cc-switch start codex <id> --shared-sessions # 不同供应商共享持久化 Codex 历史
+cc-switch start claude <id> --dry-run # 仅预览启动配置
+cc-switch auth list                  # 查看托管的 ChatGPT/Codex OAuth 账号
+cc-switch sessions list --all        # 查看历史会话
+cc-switch sessions sync-usage --all  # 导入本地会话 token / cost 用量
+cc-switch config webdav show         # 查看 WebDAV 同步设置
+cc-switch env tools                  # 检查本地 CLI 工具
+cc-switch mcp sync                   # 同步 MCP 服务器
+cc-switch proxy show                 # 查看代理路由和状态
 
-# Use the global `--app` flag to target specific applications:
-cc-switch --app claude provider list    # Manage Claude providers
-cc-switch --app codex mcp sync          # Sync Codex MCP servers
-cc-switch --app gemini prompts list     # List Gemini prompts
-cc-switch --app hermes provider list    # Manage Hermes providers
-cc-switch --app openclaw provider list  # Manage OpenClaw providers
-cc-switch --app pi provider list        # Manage Pi providers
+# 使用全局 `--app` 参数来指定目标应用：
+cc-switch --app claude provider list    # 管理 Claude 供应商
+cc-switch --app codex mcp sync          # 同步 Codex MCP 服务器
+cc-switch --app gemini prompts list     # 列出 Gemini 提示词
+cc-switch --app hermes provider list    # 管理 Hermes 供应商
+cc-switch --app openclaw provider list  # 管理 OpenClaw 供应商
+cc-switch --app pi provider list        # 管理 Pi 供应商
 
-# Supported apps: `claude` (default), `codex`, `gemini`, `opencode`, `hermes`, `openclaw`, `pi`
+# 支持的应用：`claude`（默认）、`codex`、`gemini`、`opencode`、`hermes`、`openclaw`、`pi`
 ```
 
-Use `cc-switch start` when you want different providers in multiple terminals. It only affects the Claude or Codex session launched by that command; `provider switch` and `use` still change the global provider. On macOS/Linux, you can also select a provider on the TUI Providers page and press `o` for the same behavior.
+需要在多个终端同时使用不同供应商时，请使用 `cc-switch start`。它只影响由该命令启动的 Claude 或 Codex 会话；`provider switch` 和 `use` 仍会切换全局供应商。在 macOS/Linux 上，也可以在 TUI 的供应商页选中供应商后按 `o`，效果相同。
 
-On macOS/Linux, add `--shared-sessions` to `start codex` to share the configured Codex home's sessions, archived sessions, and SQLite history index. Each provider uses a persistent, private directory under that home's `.cc-switch-launches/`; these directories must remain in place because Codex records session paths through them. Different providers can run concurrently; a second shared launch of the same provider is rejected while the first is running. Codex's per-thread writer locks are shared too, so close an active session before resuming it from another provider. Login changes are saved back to that provider, while launch-specific configuration is kept out of the saved provider settings. Native `--model`, `resume`, and `fork` arguments are supported; `--config`, `--profile`, and `--oss` overrides are not supported in shared mode.
+在 macOS/Linux 上，为 `start codex` 添加 `--shared-sessions`，即可共享当前配置的 Codex 目录中的会话、归档会话和 SQLite 历史索引。各供应商使用该目录下 `.cc-switch-launches/` 中独立、持久化的私有目录；Codex 会通过这些目录记录会话路径，因此请保留它们。不同供应商可以并行运行；同一供应商已有共享实例运行时，会拒绝第二次共享启动。原生 Codex 的会话写锁也会共享，因此切换供应商继续同一会话前，请先退出原会话。登录变更会回写到对应供应商，启动专用配置不会写回供应商设置。支持透传 `--model`、`resume` 和 `fork`；共享模式不支持 `--config`、`--profile` 和 `--oss` 覆盖。
 
-Shared launches use the existing unified `custom` provider identifier without changing the global history setting. To include older official sessions, use the existing **Unified Codex session history** setting and its optional migration. Cross-provider continuation still depends on the upstream accepting the old conversation's content, including encrypted reasoning. The default temporary launch and the TUI `o` shortcut remain unchanged.
+共享启动复用已有的统一 `custom` 供应商标识，不改变全局历史设置。若需纳入旧的官方会话，请使用现有的「统一 Codex 会话历史」设置及其可选迁移。跨供应商继续对话仍取决于上游能否接受原会话内容，包括加密推理内容。默认临时启动和 TUI 的 `o` 快捷键保持原有行为。
 
-See the "Features" section for full command list.
+完整命令列表请参考「功能特性」章节。
 
 ---
 
-## 📥 Installation
+## 📥 安装
 
-### Method 1: Quick Install
-
-macOS / Linux:
+### 方法 1：快速安装（Linux x64 / ARM64）
 
 ```bash
-curl -fsSL https://github.com/SaladDay/cc-switch-cli/releases/latest/download/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/AjianNie/cc-switch-cli/main/install.sh | bash
 ```
 
-This installs `cc-switch` to `~/.local/bin`. Set `CC_SWITCH_INSTALL_DIR` to change the target directory.
+默认安装到 `~/.local/bin`。设置 `CC_SWITCH_INSTALL_DIR` 可自定义目录；已有可执行文件时，可设置 `CC_SWITCH_FORCE=1` 允许覆盖。Release 仅提供 Linux GNU/glibc 安装包，支持 AMD64/x64（`x86_64`）和 ARM64（`aarch64`）。
 
-- If the target already exists, the installer prompts in TTY and refuses to overwrite in non-interactive shells unless `CC_SWITCH_FORCE=1` is set.
-- On Linux, auto mode uses the static musl build and never falls back to glibc. Set `CC_SWITCH_LINUX_LIBC=glibc` only when you explicitly need a compatible glibc build.
+手动下载时，请从 [最新 Release](https://github.com/AjianNie/cc-switch-cli/releases/latest) 选择对应架构的 `cc-switch-cli-<版本>-linux-x64.tar.gz` 或 `cc-switch-cli-<版本>-linux-arm64.tar.gz`。
 
-Windows (PowerShell, no administrator rights needed):
+macOS 和 Windows 当前没有预编译 Release 包，请从源码构建。
 
-```powershell
-irm https://raw.githubusercontent.com/SaladDay/cc-switch-cli/main/install.ps1 | iex
-```
+### 方法 3：从源码构建
 
-This installs `cc-switch.exe` to `%LOCALAPPDATA%\cc-switch` and adds that directory to your user PATH. `CC_SWITCH_INSTALL_DIR` and `CC_SWITCH_FORCE` work the same way as above, and `CC_SWITCH_VERSION` installs a specific release. Set them in PowerShell before running the command, for example to overwrite without prompting or to pin a version:
+**前提条件：**
+- Rust 1.91.1（版本固定于 `src-tauri/rust-toolchain.toml`，通过 [rustup](https://rustup.rs/) 安装）
 
-```powershell
-$env:CC_SWITCH_FORCE = '1'; irm https://raw.githubusercontent.com/SaladDay/cc-switch-cli/main/install.ps1 | iex
-$env:CC_SWITCH_VERSION = 'v5.11.4'; irm https://raw.githubusercontent.com/SaladDay/cc-switch-cli/main/install.ps1 | iex
-```
-
-These variables stay set for the rest of the PowerShell session; close the window or run `Remove-Item Env:CC_SWITCH_FORCE` (or `Env:CC_SWITCH_VERSION`) to clear them.
-
-If you previously copied `cc-switch.exe` into `C:\Windows\System32`, delete that copy (from an administrator terminal); otherwise it takes precedence over the new install.
-
-<details>
-<summary>Manual Installation</summary>
-
-#### macOS
-
+**构建：**
 ```bash
-# Download Universal Binary (recommended, supports Apple Silicon + Intel)
-curl -LO https://github.com/saladday/cc-switch-cli/releases/latest/download/cc-switch-cli-darwin-universal.tar.gz
-
-# Extract
-tar -xzf cc-switch-cli-darwin-universal.tar.gz
-
-# Add execute permission
-chmod +x cc-switch
-
-# Move to PATH
-sudo mv cc-switch /usr/local/bin/
-
-# If you encounter "cannot be verified" warning
-xattr -cr /usr/local/bin/cc-switch
-```
-
-#### Linux (x64)
-
-```bash
-# Download
-curl -LO https://github.com/saladday/cc-switch-cli/releases/latest/download/cc-switch-cli-linux-x64-musl.tar.gz
-
-# Extract
-tar -xzf cc-switch-cli-linux-x64-musl.tar.gz
-
-# Add execute permission
-chmod +x cc-switch
-
-# Move to PATH
-sudo mv cc-switch /usr/local/bin/
-```
-
-#### Linux (ARM64)
-
-```bash
-# For Raspberry Pi or ARM servers
-curl -LO https://github.com/saladday/cc-switch-cli/releases/latest/download/cc-switch-cli-linux-arm64-musl.tar.gz
-tar -xzf cc-switch-cli-linux-arm64-musl.tar.gz
-chmod +x cc-switch
-sudo mv cc-switch /usr/local/bin/
-```
-
-#### Windows
-
-```powershell
-# Download the zip file
-# https://github.com/saladday/cc-switch-cli/releases/latest/download/cc-switch-cli-windows-x64.zip
-
-# After extracting, put cc-switch.exe in a folder on your user PATH, such as %LOCALAPPDATA%\cc-switch, or run it directly
-.\cc-switch.exe
-```
-
-</details>
-
-### Method 2: Install via Homebrew
-If you are using Homebrew on your machine, you can use Homebrew to install cc-switch.
-```
-brew install cc-switch-cli
-```
-
-Update:
-```
-brew upgrade cc-switch-cli
-```
-If you installed cc-switch via Homebrew, please use Homebrew to upgrade cc-switch, instead of the built-in update feature, as this breaks Homebrew formulae’s own upgrade functionality.
-
-### Method 3: Build from Source
-
-**Prerequisites:**
-- Rust 1.85+ ([install via rustup](https://rustup.rs/))
-
-**Build:**
-```bash
-git clone https://github.com/saladday/cc-switch-cli.git
+git clone https://github.com/AjianNie/cc-switch-cli.git
 cd cc-switch-cli/src-tauri
 cargo build --release
 
-# Binary location: ./target/release/cc-switch
+# 二进制位置：./target/release/cc-switch
 ```
 
-**Install to System:**
+**安装到系统：**
 ```bash
 # macOS/Linux
 sudo cp target/release/cc-switch /usr/local/bin/
 
-# Windows
-copy target\release\cc-switch.exe C:\Windows\System32\
+# Windows PowerShell
+New-Item -ItemType Directory -Force "$env:LOCALAPPDATA\cc-switch"
+Copy-Item target\release\cc-switch.exe "$env:LOCALAPPDATA\cc-switch\cc-switch.exe"
 ```
 
 ---
 
-## ✨ Features
+## ✨ 功能特性
 
-### 🔌 Provider Management
+### 🔌 供应商管理
 
-Manage API configurations for **Claude Code**, **Codex**, **Gemini**, **OpenCode**, **Hermes**, **OpenClaw**, and **Pi**.
+管理 **Claude Code**、**Codex**、**Gemini**、**OpenCode**、**Hermes**、**OpenClaw** 与 **Pi** 的 API 配置。
 
-Pi provider management follows Pi's native additive model: membership comes from `models.json.providers`. CC-Switch does not modify Pi login credentials or its global default provider/model.
-The Pi TUI keeps the same table/form/shortcut conventions as the other apps and exposes Presets, System Prompts, and Prompt Templates as separate pages.
+Pi 供应商遵循原生的增量管理模型：是否启用完全取决于 `models.json.providers` 中的成员关系。CC-Switch 不会修改 Pi 的登录凭据或全局默认供应商/模型。
+Pi TUI 延续其他应用的表格、表单与快捷键交互，并将预设、系统提示词和 Prompt Templates 分为独立页面。
 
-**Features:** One-click switching, standalone Claude settings export, multi-endpoint support, API key management, remote model discovery, and per-app diagnostics such as speed testing or stream health checks where supported.
+**功能：** 一键切换、Claude 独立 settings 导出、多端点支持、API 密钥管理、远端模型发现，以及按应用提供的速度测试、流式健康检查等诊断能力。
 
 ```bash
-cc-switch provider list              # List all providers
-cc-switch provider current           # Show current provider
-cc-switch provider switch <id>       # Switch provider
-cc-switch use <id>                   # Switch provider (shortcut)
-cc-switch provider add               # Add new provider
-cc-switch provider edit <id>         # Edit existing provider
-cc-switch provider duplicate <id>    # Duplicate a provider
-cc-switch provider delete <id>       # Delete provider
-cc-switch provider export <id>       # Export to ./.claude/settings.local.json for Claude auto-load
-cc-switch provider speedtest <id>    # Test API latency
-cc-switch provider stream-check <id> # Run stream health check
-cc-switch provider fetch-models <id> # Fetch remote model list
-cc-switch provider export <id> --output ~/.claude/settings-demo.json # Custom settings file path
+cc-switch provider list              # 列出所有供应商
+cc-switch provider current           # 显示当前供应商
+cc-switch provider switch <id>       # 切换供应商
+cc-switch use <id>                   # 切换供应商（快捷命令）
+cc-switch provider add               # 添加新供应商
+cc-switch provider edit <id>         # 编辑现有供应商
+cc-switch provider duplicate <id>    # 复制供应商
+cc-switch provider delete <id>       # 删除供应商
+cc-switch provider export <id>       # 导出到当前目录 ./.claude/settings.local.json 并供 Claude 自动加载
+cc-switch provider speedtest <id>    # 测试 API 延迟
+cc-switch provider stream-check <id> # 执行流式健康检查
+cc-switch provider fetch-models <id> # 拉取远端模型列表
+cc-switch provider export <id> --output ~/.claude/settings-demo.json # 自定义 settings 文件路径
 ```
 
-### 🔐 Managed Accounts
+### 🔐 托管账号
 
-Manage ChatGPT/Codex OAuth accounts locally and reuse them across provider profiles, including using a Codex OAuth account as a Claude Code provider through the local proxy.
+本地管理 ChatGPT/Codex OAuth 账号，并在供应商配置中复用；也可以通过本地代理将 Codex OAuth 账号作为 Claude Code 供应商使用。
 
-**Features:** device-flow login, account listing, default account selection, account removal, and provider binding without copying long-lived tokens into each provider.
+**功能：** 设备码登录、账号列表、默认账号选择、账号移除，以及无需在每个供应商里复制长期 token 的账号绑定。
 
 ```bash
-cc-switch auth status                # Show managed account status
-cc-switch auth login                 # Sign in with ChatGPT/Codex OAuth
-cc-switch auth login --account-id <id> # Reauthenticate an existing account, preserving bindings
-cc-switch auth list                  # List signed-in accounts
-cc-switch auth default <account-id>  # Set the default account
-cc-switch auth remove <account-id>   # Remove an account
+cc-switch auth status                # 查看托管账号状态
+cc-switch auth login                 # 使用 ChatGPT/Codex OAuth 登录
+cc-switch auth login --account-id <id> # 重新认证已有账号，保留供应商绑定
+cc-switch auth list                  # 列出已登录账号
+cc-switch auth default <account-id>  # 设置默认账号
+cc-switch auth remove <account-id>   # 移除账号
 ```
 
-Members of the same ChatGPT workspace have separate local account IDs. Managed accounts saved by older versions require reauthentication: find the ID with `cc-switch auth list`, then run `cc-switch auth login --account-id <id>`, or choose **Reauthenticate** in the TUI account menu. Sign in as the original user in the same workspace to preserve provider bindings.
+同一 ChatGPT workspace 的不同成员使用独立的本地账号 ID。旧版托管账号升级后需要重新认证：运行 `cc-switch auth list` 获取 ID，再执行 `cc-switch auth login --account-id <id>`；也可以在 TUI 的账号操作菜单选择「重新认证」。请登录原账号对应的 workspace 和用户，原有供应商绑定会保留。
 
-### 🛠️ MCP Server Management
+### 🛠️ MCP 服务器管理
 
-Manage Model Context Protocol servers across Claude, Codex, Gemini, OpenCode, and Hermes.
+跨 Claude、Codex、Gemini、OpenCode 与 Hermes 管理模型上下文协议服务器。
 
-**Features:** Unified management, multi-app support, stdio/http/sse transports, authenticated remote-server headers, automatic sync, and TOML/JSON live-config adapters.
+**功能：** 统一管理、多应用支持、stdio/http/sse 传输、远程服务器认证 headers、自动同步，以及 TOML/JSON live 配置适配。
 
 ```bash
-cc-switch mcp list                   # List all MCP servers
-cc-switch mcp add                    # Add new MCP server (interactive)
-cc-switch mcp edit <id>              # Edit MCP server
-cc-switch mcp delete <id>            # Delete MCP server
-cc-switch mcp enable <id> --app claude   # Enable for specific app
-cc-switch mcp disable <id> --app claude  # Disable for specific app
-cc-switch mcp validate <command>     # Validate command in PATH
-cc-switch mcp sync                   # Sync to live files
-cc-switch mcp import --app claude    # Import from live config
+cc-switch mcp list                   # 列出所有 MCP 服务器
+cc-switch mcp add                    # 添加新 MCP 服务器（交互式）
+cc-switch mcp edit <id>              # 编辑 MCP 服务器
+cc-switch mcp delete <id>            # 删除 MCP 服务器
+cc-switch mcp enable <id> --app claude   # 为特定应用启用
+cc-switch mcp disable <id> --app claude  # 为特定应用禁用
+cc-switch mcp validate <command>     # 验证命令在 PATH 中
+cc-switch mcp sync                   # 同步到实时文件
+cc-switch mcp import --app claude    # 从实时配置导入
 ```
 
-### 💬 Prompts Management
+### 💬 Prompts 管理
 
-Manage system prompt presets for AI coding assistants.
+管理 AI 编码助手的系统提示词预设。
 
-**Cross-app support:** Claude (`CLAUDE.md`), Codex (`AGENTS.md`), Gemini (`GEMINI.md`), OpenCode (`AGENTS.md`), Hermes (`AGENTS.md`), OpenClaw (`AGENTS.md`), Pi (`AGENTS.md`, native system prompts, and prompt templates).
+**跨应用支持：** Claude (`CLAUDE.md`)、Codex (`AGENTS.md`)、Gemini (`GEMINI.md`)、OpenCode (`AGENTS.md`)、Hermes (`AGENTS.md`)、OpenClaw (`AGENTS.md`)、Pi（`AGENTS.md`、原生系统提示词和 prompt templates）。
 
 ```bash
-cc-switch prompts list               # List prompt presets
-cc-switch prompts current            # Show current active prompt
-cc-switch prompts activate <id>      # Activate prompt
-cc-switch prompts deactivate         # Deactivate current active prompt
-cc-switch prompts create [name]      # Create a prompt preset, optionally naming it up front
-cc-switch prompts rename <id> [name] # Rename prompt preset, interactive if name is omitted
-cc-switch prompts edit <id>          # Edit prompt preset
-cc-switch prompts show <id>          # Display full content
-cc-switch prompts delete <id>        # Delete prompt
-cc-switch --app pi prompts system edit append # Edit APPEND_SYSTEM.md
-cc-switch --app pi prompts templates list     # List Pi prompt templates
+cc-switch prompts list               # 列出提示词预设
+cc-switch prompts current            # 显示当前活动提示词
+cc-switch prompts activate <id>      # 激活提示词
+cc-switch prompts deactivate         # 停用当前激活的提示词
+cc-switch prompts create [name]      # 创建新提示词预设，可直接指定名称
+cc-switch prompts rename <id> [name] # 重命名提示词预设，不传名称时进入交互
+cc-switch prompts edit <id>          # 编辑提示词预设
+cc-switch prompts show <id>          # 显示完整内容
+cc-switch prompts delete <id>        # 删除提示词
+cc-switch --app pi prompts system edit append # 编辑 APPEND_SYSTEM.md
+cc-switch --app pi prompts templates list     # 列出 Pi prompt templates
 ```
 
-### 🎯 Skills Management
+### 🎯 Skills 管理
 
-Manage and extend Claude Code/Codex/Gemini/OpenCode/Hermes/Pi capabilities with community skills.
+通过社区技能扩展 Claude Code/Codex/Gemini/OpenCode/Hermes/Pi 的能力。
 
-**Features:** SSOT-based skills store, multi-app enable/disable, sync to app directories, manual update checks/updates, unmanaged scan/import, repo discovery, skills.sh marketplace search.
+**功能：** SSOT 技能仓库、多应用启用/禁用、同步到应用目录、手动检查/执行更新、扫描/导入未管理技能、仓库发现。
 
 ```bash
-cc-switch skills list                # List installed skills
-cc-switch skills discover <query>      # Discover available skills (alias: search)
-cc-switch skills market <query>      # Search skills.sh marketplace
-cc-switch skills install <name>      # Install a skill
-cc-switch skills check-updates       # Manually check for updates
-cc-switch skills update <name>       # Update one repository-backed skill
-cc-switch skills update --all        # Update all detected updates
-cc-switch skills uninstall <name>    # Uninstall a skill
-cc-switch skills enable <name>       # Enable for current app (--app)
-cc-switch skills disable <name>      # Disable for current app (--app)
-cc-switch skills info <name>         # Show skill information
-cc-switch skills sync                # Sync enabled skills to app dirs
-cc-switch skills sync-method [m]     # Show/set sync method (auto|symlink|copy)
-cc-switch skills scan-unmanaged      # Scan unmanaged skills in app dirs
-cc-switch skills import-from-apps    # Import unmanaged skills into SSOT
-cc-switch skills repos list          # List skill repositories
-cc-switch skills repos add <repo>    # Add repo (owner/name[@branch] or GitHub URL)
-cc-switch skills repos remove <repo> # Remove repo (owner/name or GitHub URL)
-cc-switch skills repos enable <repo> # Enable repo without changing branch
-cc-switch skills repos disable <repo> # Disable repo without changing branch
+cc-switch skills list                # 列出已安装技能
+cc-switch skills discover <query>      # 发现可用技能（别名：search）
+cc-switch skills install <name>      # 安装技能
+cc-switch skills check-updates       # 手动检查更新
+cc-switch skills update <name>       # 更新一个仓库来源的技能
+cc-switch skills update --all        # 更新所有检测到的更新
+cc-switch skills uninstall <name>    # 卸载技能
+cc-switch skills enable <name>       # 为当前应用启用（配合 --app）
+cc-switch skills disable <name>      # 为当前应用禁用（配合 --app）
+cc-switch skills info <name>         # 显示技能信息
+cc-switch skills sync                # 同步已启用技能到应用目录
+cc-switch skills sync-method [m]     # 查看/设置同步方式（auto|symlink|copy）
+cc-switch skills scan-unmanaged      # 扫描未管理技能
+cc-switch skills import-from-apps    # 导入未管理技能到 SSOT
+cc-switch skills repos list          # 查看仓库列表
+cc-switch skills repos add <repo>    # 添加仓库（owner/name[@branch] 或 GitHub URL）
+cc-switch skills repos remove <repo> # 移除仓库（owner/name 或 GitHub URL）
+cc-switch skills repos enable <repo> # 启用仓库但保留当前分支
+cc-switch skills repos disable <repo> # 禁用仓库但保留当前分支
 ```
 
-### 📊 Usage Overview
+### 📊 用量概览
 
-The TUI home page shows a responsive 30-day view by app and model, including token/cost breakdowns, proxy state, and background refresh.
+TUI 首页按应用与模型展示响应式的 30 天视图，包括 token/cost 明细、代理状态和后台刷新。
 
-### 🕘 Session History & Usage Statistics
+### 🕘 历史会话与用量统计
 
-Review saved assistant sessions, resume a session with one command, delete old records, and import local session logs into token/cost statistics.
+查看历史会话，一键 resume，删除旧会话，并将本地会话日志导入 token / cost 统计，方便管理用量。
 
-**Features:** complete paged history, cross-app scanning, message preview, copyable resume commands, safe deletion, JSON output, visible-page token/cost details, and usage sync for Claude, Codex, Gemini, OpenCode, and Pi. Hermes cost is shown when available.
+**功能：** 完整历史分页、跨应用扫描、消息预览、可复制的 resume 命令、安全删除、JSON 输出、当前页 token/cost，以及 Claude、Codex、Gemini、OpenCode、Pi 的用量同步。Hermes cost 可用时也会显示。
 
 ```bash
-cc-switch sessions list --all        # List saved sessions across supported apps
-cc-switch sessions show <id>         # Show session metadata and messages
-cc-switch sessions resume <id>       # Resume a saved session
-cc-switch sessions delete <id>       # Delete a saved session
-cc-switch sessions sync-usage --all  # Sync local logs into usage statistics
+cc-switch sessions list --all        # 列出支持应用的历史会话
+cc-switch sessions show <id>         # 查看会话信息和消息
+cc-switch sessions resume <id>       # 恢复会话
+cc-switch sessions delete <id>       # 删除会话
+cc-switch sessions sync-usage --all  # 同步本地日志到用量统计
 ```
 
-### ⚙️ Configuration Management
+### ⚙️ 配置管理
 
-Manage configuration backups, imports, and exports.
+管理配置文件的备份、导入和导出。
 
-**Features:** Custom backup naming, interactive backup selection, automatic rotation (keep 10), import/export, common snippets, WebDAV sync.
+**功能：** 自定义备份命名、交互式备份选择、自动轮换（保留 10 个）、导入/导出、通用配置片段、WebDAV 同步。
 
 ```bash
-cc-switch config show                # Display configuration
-cc-switch config path                # Show config file paths
-cc-switch config validate            # Validate config file
+cc-switch config show                # 显示配置
+cc-switch config path                # 显示配置文件路径
+cc-switch config validate            # 验证配置文件
 
-# Claude: open the TUI, edit a provider, then open its JSON editor
+# Claude：进入 TUI，编辑供应商，再打开 JSON 编辑器修改完整配置
 cc-switch --app claude
-# Read a legacy common snippet to copy into the configuration editor if needed
+# 读取旧版通用片段，按需复制到配置编辑器
 cc-switch --app claude config common show
 
-# Codex / Gemini still support common snippets
+# Codex / Gemini 仍支持通用片段
 cc-switch --app codex config common set --snippet 'model_reasoning_effort = "high"'
 cc-switch --app codex config common clear
 
-# Backup
-cc-switch config backup              # Create backup (auto-named)
-cc-switch config backup --name my-backup  # Create backup with custom name
+# 备份
+cc-switch config backup              # 创建备份（自动命名）
+cc-switch config backup --name my-backup  # 创建备份（自定义名称）
 
-# Restore
-cc-switch config restore             # Interactive: select from backup list
-cc-switch config restore --backup <id>    # Restore specific backup by ID
-cc-switch config restore --file <path>    # Restore from external file
+# 恢复
+cc-switch config restore             # 交互式：从备份列表选择
+cc-switch config restore --backup <id>    # 通过 ID 恢复特定备份
+cc-switch config restore --file <path>    # 从外部文件恢复
 
-# Import/Export
-cc-switch config export <path>       # Export to external file
-cc-switch config import <path>       # Import from external file
+# 导入/导出
+cc-switch config export <path>       # 导出到外部文件
+cc-switch config import <path>       # 从外部文件导入
 
-# WebDAV sync
+# WebDAV 同步
 cc-switch config webdav show
 cc-switch config webdav set --base-url <url> --username <user> --password <password> --enable
 cc-switch config webdav jianguoyun --username <user> --password <password>
@@ -479,188 +306,188 @@ cc-switch config webdav upload
 cc-switch config webdav download
 cc-switch config webdav migrate-v1-to-v2
 
-cc-switch config reset               # Reset to default configuration
+cc-switch config reset               # 重置为默认配置
 ```
 
-### 🌉 Proxy Management & Model Relay
+### 🌉 代理管理与模型接入
 
-Inspect and control daemon-managed per-app proxy routes for supported apps.
+查看并控制由守护进程管理的按应用代理路由。
 
-**Features:** independent enable/disable per app, per-app listen ports, daemon-managed workers, current route inspection, dashboard telemetry, token accounting, and foreground serve mode for debugging.
+**功能：** 每个应用可独立启用/禁用代理、每个应用可配置监听端口、由 daemon 管理 worker、当前路由检查、首页遥测、token 统计，以及用于调试的前台运行模式。
 
-The local proxy can route Claude Code, Codex, and Gemini through CC-Switch, adapt OpenAI Responses API and Chat Completions providers, let Codex use Anthropic Messages-compatible providers, and connect mainstream OpenAI-compatible models such as DeepSeek, Kimi, Qwen, OpenRouter, xAI, Groq, and Mistral where supported.
+本地代理可将 Claude Code、Codex、Gemini 路由到 CC-Switch，适配 OpenAI Responses API 与 Chat Completions 供应商，让 Codex 使用 Anthropic Messages-compatible 供应商，并在支持的路径下接入 DeepSeek、Kimi、Qwen、OpenRouter、xAI、Groq、Mistral 等主流 OpenAI-compatible 模型。
 
 ```bash
-cc-switch proxy show                              # Show proxy configuration, routes, and daemon worker status
-cc-switch proxy enable                            # Enable the Claude proxy route (default app)
-cc-switch --app codex proxy enable                # Enable the Codex proxy route
-cc-switch --app gemini proxy disable              # Disable the Gemini proxy route
+cc-switch proxy show                              # 显示代理配置、路由和 daemon worker 状态
+cc-switch proxy enable                            # 启用 Claude 代理路由（默认应用）
+cc-switch --app codex proxy enable                # 启用 Codex 代理路由
+cc-switch --app gemini proxy disable              # 禁用 Gemini 代理路由
 cc-switch --app claude proxy config --listen-port 15721
 cc-switch --app codex proxy config --listen-port 15722
-cc-switch proxy serve --takeover claude           # Foreground debug mode; refused while daemon-managed routes are active
+cc-switch proxy serve --takeover claude           # 前台调试模式；存在 daemon 托管路由时会拒绝运行
 ```
 
-Normal CLI/TUI proxy enable/disable actions are routed through the daemon. The daemon auto-starts when the first app proxy route is activated, runs one worker per active supported app (Claude, Codex, Gemini), and exits automatically when no proxy routes remain active.
+普通 CLI/TUI 的代理启用/禁用操作都会通过 daemon 执行。首次启用任一应用代理路由时 daemon 会自动启动；每个活跃的受支持应用（Claude、Codex、Gemini）各有一个 worker；当没有任何活跃代理路由时 daemon 会自动退出。
 
-> **Platform support:** The daemon-managed proxy relies on a Unix-domain-socket supervisor and is available **only on macOS and Linux**. On Windows, `proxy enable` / `proxy disable` and the `daemon` subcommand are unavailable and fail with `managed sessions are only supported on unix`. To run the local proxy on Windows, use the foreground mode instead, which starts the relay without the supervisor:
+> **平台支持：** 由 daemon 托管的代理依赖 Unix 域 socket 的 supervisor，**仅在 macOS 和 Linux 上可用**。在 Windows 上，`proxy enable` / `proxy disable` 以及 `daemon` 子命令不可用，会报错 `managed sessions are only supported on unix`。Windows 上如需本地代理，请改用前台模式直接启动中转（不依赖 supervisor）：
 >
 > ```bash
 > cc-switch proxy serve --takeover claude
 > ```
 >
-> `proxy show` and `proxy config` work on all platforms. See [#294](https://github.com/SaladDay/cc-switch-cli/issues/294).
+> `proxy show` 与 `proxy config` 在所有平台均可用。参见 [#294](https://github.com/AjianNie/cc-switch-cli/issues/294)。
 
-### 🧪 Environment & Local Tools
+### 🧪 环境与本地工具
 
-Inspect environment conflicts and whether required local CLIs are installed.
-
-```bash
-cc-switch env check                  # Check environment conflicts
-cc-switch env list                   # List relevant environment variables
-cc-switch env tools                  # Check Claude/Codex/Gemini/OpenCode/Hermes/OpenClaw/Pi CLIs
-```
-
-### 🌐 Multi-language Support
-
-Interactive mode supports English and Chinese, language settings are automatically saved.
-
-- Default language: English
-- Go to `⚙️ Settings` menu to switch language
-
-### 🔧 Utilities
-
-Shell completions, environment management, and other utilities.
+检查环境变量冲突，以及 Claude/Codex/Gemini/OpenCode/Hermes/OpenClaw/Pi CLI 是否已经装好。
 
 ```bash
-# Shell completions
-cc-switch completions install --activate   # Recommended: install + activate for bash/zsh
-cc-switch completions install              # Conservative: install only, no rc edits
-cc-switch completions status               # Inspect managed completion status
-cc-switch completions uninstall            # Remove managed completion assets
-cc-switch completions bash                 # Compatibility raw generator path
-cc-switch completions fish                 # Raw generation still works for non-managed shells
-
-# Environment management
-cc-switch env check                  # Check for environment conflicts
-cc-switch env list                   # List environment variables
-
-# Self-update
-cc-switch update                     # Update to latest release
-cc-switch update --version vX.Y.Z    # Update to a specific version
+cc-switch env check                  # 检查环境变量冲突
+cc-switch env list                   # 列出相关环境变量
+cc-switch env tools                  # 检查 Claude/Codex/Gemini/OpenCode/Hermes/OpenClaw/Pi CLI
 ```
 
-Automated install/activation currently targets `bash` and `zsh` only. Other shells remain available through the raw generator path, for example `cc-switch completions fish`.
+### 🌐 多语言支持
+
+交互模式支持中英文切换，语言设置会自动保存。
+
+- 默认语言：English
+- 进入 `⚙️ 设置` 菜单切换语言
+
+### 🔧 实用工具
+
+Shell 补全、环境管理等实用功能。
+
+```bash
+# Shell 补全
+cc-switch completions install --activate   # 推荐：为 bash/zsh 安装并激活
+cc-switch completions install              # 保守模式：只安装，不改 rc
+cc-switch completions status               # 查看受管补全状态
+cc-switch completions uninstall            # 移除受管补全文件和激活块
+cc-switch completions bash                 # 兼容保留的 raw generator 路径
+cc-switch completions fish                 # 其他 shell 继续走 raw generate
+
+# 环境管理
+cc-switch env check                  # 检查环境冲突
+cc-switch env list                   # 列出环境变量
+
+# 自更新
+cc-switch update                     # 更新到最新版本
+cc-switch update --version vX.Y.Z    # 更新到指定版本
+```
+
+自动安装 / 激活当前只支持 `bash` 和 `zsh`。其他 shell 仍然可以通过 raw generator 路径使用，例如 `cc-switch completions fish`。
 
 ---
 
-## 🏗️ Architecture
+## 🏗️ 架构
 
-### Core Design
+### 核心设计
 
-- **SQLite-backed state**: Core data lives in `~/.cc-switch/cc-switch.db` by default (or under `$CC_SWITCH_CONFIG_DIR/` when set); legacy `config.json` is kept only for older import and migration paths
-- **Skills SSOT**: Skill source files live in `~/.cc-switch/skills/` by default (or under `$CC_SWITCH_CONFIG_DIR/skills/` when set), while install state and app enablement stay in the database
-- **Safe Live Sync (Default)**: Skip writing live files for apps that haven't been initialized yet (prevents creating `~/.claude`, `~/.codex`, `~/.gemini`, `~/.config/opencode`, `~/.hermes`, or `~/.openclaw` unexpectedly)
-- **Atomic Writes**: Temp file + rename pattern prevents corruption
-- **Service Layer Reuse**: 100% reused from original GUI version
-- **Concurrency Safe**: RwLock with scoped guards
+- **SQLite 持久化**：核心数据默认存放在 `~/.cc-switch/cc-switch.db`（若设置 `CC_SWITCH_CONFIG_DIR` 则改为该目录下）；旧版 `config.json` 仅保留给兼容与迁移路径使用
+- **Skills SSOT**：技能源文件默认保存在 `~/.cc-switch/skills/`（若设置 `CC_SWITCH_CONFIG_DIR` 则改为 `$CC_SWITCH_CONFIG_DIR/skills/`），安装状态和启用状态由数据库统一记录
+- **安全 Live 同步（默认）**：若目标应用尚未初始化，将跳过写入 live 文件（避免意外创建 `~/.claude`、`~/.codex`、`~/.gemini`、`~/.config/opencode`、`~/.hermes` 或 `~/.openclaw`）
+- **原子写入**：临时文件 + 重命名模式防止损坏
+- **服务层复用**：100% 复用原 GUI 版本
+- **并发安全**：RwLock 配合作用域守卫
 
-### Configuration Files
+### 配置文件
 
-**CC-Switch Storage** (default: `~/.cc-switch`, override: `CC_SWITCH_CONFIG_DIR`):
-- `~/.cc-switch/cc-switch.db` - Main database for providers, MCP, prompts, and app state
-- `~/.cc-switch/settings.json` - Settings
-- `~/.cc-switch/skills/` - Installed skill sources (SSOT)
-- `~/.cc-switch/backups/` - Auto-rotation (keep 10)
-- `~/.cc-switch/config.json` - Legacy JSON kept for compatibility and import flows
+**CC-Switch 存储**（默认：`~/.cc-switch`，可用 `CC_SWITCH_CONFIG_DIR` 覆盖）：
+- `~/.cc-switch/cc-switch.db` - 供应商、MCP、提示词和应用状态的主数据库
+- `~/.cc-switch/settings.json` - 设置
+- `~/.cc-switch/skills/` - 已安装技能源码（SSOT）
+- `~/.cc-switch/backups/` - 自动轮换（保留 10 个）
+- `~/.cc-switch/config.json` - 为兼容与导入流程保留的旧版 JSON
 
-When `CC_SWITCH_CONFIG_DIR` is set, CC-Switch uses that directory as its config root; existing data under `~/.cc-switch` is not migrated automatically.
+设置 `CC_SWITCH_CONFIG_DIR` 后，CC-Switch 会改用该目录作为配置根目录；这不会自动迁移 `~/.cc-switch` 中的现有数据。
 
-**Live Configs:**
-- Claude: `~/.claude/settings.json` (provider/common config), `~/.claude.json` (MCP), `~/.claude/CLAUDE.md` (prompts)
-- Codex: `~/.codex/auth.json` (auth state), `~/.codex/config.toml` (provider/common config + MCP), `~/.codex/AGENTS.md` (prompts)
-  - Codex config directory uses CC-Switch's manual override first. If no override is configured, CC-Switch follows Codex's `$CODEX_HOME` when it points to an existing directory, otherwise it uses `$HOME/.codex`.
-- Gemini: `~/.gemini/.env` (provider env), `~/.gemini/settings.json` (settings + MCP), `~/.gemini/GEMINI.md` (prompts)
-- OpenCode: `~/.config/opencode/opencode.json` (providers + MCP + runtime config), `~/.config/opencode/AGENTS.md` (prompts)
-- Hermes: `<Hermes home>/config.yaml` (providers + MCP + memory settings), `AGENTS.md` (prompts), `skills/`, and `memories/`. Directory priority: `hermesConfigDir` in CC-Switch settings, then nonblank `HERMES_HOME`, then the platform default (`~/.hermes` on macOS/Linux; `%LOCALAPPDATA%\hermes` on Windows). Launch CC-Switch from an environment that exports the same `HERMES_HOME` as Hermes.
-- OpenClaw: `~/.openclaw/openclaw.json` (providers + env/tools/agents defaults), `~/.openclaw/AGENTS.md` (prompts)
-- Pi: `~/.pi/agent/models.json` (additive providers), `~/.pi/agent/settings.json` (read-only defaults/session location), `~/.pi/agent/AGENTS.md`, `SYSTEM.md`, `APPEND_SYSTEM.md`, `prompts/`, `skills/`, and `sessions/`
+**实时配置：**
+- Claude: `~/.claude/settings.json`（供应商 / 通用配置）, `~/.claude.json`（MCP）, `~/.claude/CLAUDE.md`（提示词）
+- Codex: `~/.codex/auth.json`（认证状态）, `~/.codex/config.toml`（供应商 / 通用配置 + MCP）, `~/.codex/AGENTS.md`（提示词）
+  - Codex 配置目录优先使用 CC-Switch 的手动覆盖设置；未配置覆盖时，如果 `$CODEX_HOME` 指向已存在的目录则跟随 Codex 使用它，否则使用 `$HOME/.codex`。
+- Gemini: `~/.gemini/.env`（供应商环境变量）, `~/.gemini/settings.json`（设置 + MCP）, `~/.gemini/GEMINI.md`（提示词）
+- OpenCode: `~/.config/opencode/opencode.json`（供应商 + MCP + 运行时配置）, `~/.config/opencode/AGENTS.md`（提示词）
+- Hermes: `~/.hermes/config.yaml`（供应商 + MCP + 记忆设置）, `~/.hermes/AGENTS.md`（提示词）, `~/.hermes/skills/`（技能）, `~/.hermes/memories/`（记忆）
+- OpenClaw: `~/.openclaw/openclaw.json`（供应商 + Env/Tools/Agents Defaults）, `~/.openclaw/AGENTS.md`（提示词）
+- Pi: `~/.pi/agent/models.json`（增量供应商）, `~/.pi/agent/settings.json`（只读默认项 / 会话位置）, `~/.pi/agent/AGENTS.md`、`SYSTEM.md`、`APPEND_SYSTEM.md`、`prompts/`、`skills/` 与 `sessions/`
 
 ---
 
-## ❓ FAQ (Frequently Asked Questions)
+## ❓ 常见问题 (FAQ)
 
 <details>
-<summary><b>Why doesn't my configuration take effect after switching providers?</b></summary>
+<summary><b>为什么切换供应商后配置没有生效？</b></summary>
 
 <br>
 
-First, make sure the target CLI has been initialized at least once (i.e. its config directory exists). CC-Switch may skip live sync for uninitialized apps; you will see a warning. Run the target CLI once (e.g. `claude --help`, `codex --help`, `gemini --help`, `opencode --help`, `openclaw --help`) or create `~/.hermes` for Hermes, then switch again.
+首先确认目标 CLI 已经至少运行过一次（即对应配置目录已存在）。如果应用未初始化，CC-Switch 会出于安全原因跳过写入 live 文件，并提示一条 warning。请先运行一次目标 CLI（例如 `claude --help` / `codex --help` / `gemini --help` / `opencode --help` / `openclaw --help`），或为 Hermes 创建 `~/.hermes` 目录，然后再切换一次供应商。
 
-This is usually caused by **environment variable conflicts**. If you have API keys set in system environment variables (like `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`), they will override CC-Switch's configuration.
+这通常是由**环境变量冲突**引起的。如果你在系统环境变量中设置了 API 密钥（如 `ANTHROPIC_API_KEY`、`OPENAI_API_KEY`），它们会覆盖 CC-Switch 的配置。
 
-**Solution:**
+**解决方案：**
 
-1. Check for conflicts:
+1. 检查冲突：
    ```bash
    cc-switch env check --app claude
    ```
 
-2. List all related environment variables:
+2. 列出所有相关环境变量：
    ```bash
    cc-switch env list --app claude
    ```
 
-3. If conflicts are found, manually remove them:
-   - **macOS/Linux**: Edit your shell config file (`~/.bashrc`, `~/.zshrc`, etc.)
+3. 如果发现冲突，手动删除它们：
+   - **macOS/Linux**：编辑 shell 配置文件（`~/.bashrc`、`~/.zshrc` 等）
      ```bash
-     # Find and delete the line with the environment variable
+     # 找到环境变量所在行并删除
      nano ~/.zshrc
-     # Or use your preferred text editor: vim, code, etc.
+     # 或使用你喜欢的编辑器：vim、code 等
      ```
-   - **Windows**: Open System Properties → Environment Variables and delete the conflicting variables
+   - **Windows**：打开系统属性 → 环境变量，删除冲突的变量
 
-4. Restart your terminal for changes to take effect.
+4. 重启终端使更改生效。
 
 </details>
 
 <details>
-<summary><b>Proxy startup fails with `Address already in use`. What should I do?</b></summary>
+<summary><b>代理启动时报 `Address already in use`，该怎么处理？</b></summary>
 
 <br>
 
-This means another process is already listening on the proxy port. A common case after upgrading or debugging is that an old `cc-switch daemon` / `cc-switch proxy serve` process is still running in the background, but the new process did not attach to it.
+这表示代理监听端口已经被其他进程占用。常见场景是升级或调试后，旧版 `cc-switch daemon` / `cc-switch proxy serve` 仍在后台运行，但新版进程没有接管到它。
 
-First check the current proxy port with `cc-switch proxy show`, for example `configured 15722`.
+先确认当前代理端口。默认可从 `cc-switch proxy show` 里查看，例如 `配置 15722`。
 
-**macOS / Linux:**
+**macOS / Linux：**
 
 ```bash
-# See which process owns the port. Replace 15722 with your proxy port.
+# 查看哪个进程占用了端口。把 15722 替换成你的代理端口。
 lsof -nP -iTCP:15722 -sTCP:LISTEN
 
-# List cc-switch processes and identify the daemon / proxy worker.
+# 查看 cc-switch 相关进程，确认 daemon 和 proxy worker。
 ps -axo pid,ppid,stat,command | grep '[c]c-switch'
 
-# If the daemon is reachable, stop it cleanly first.
+# 如果 daemon 能连上，优先正常停止。
 cc-switch daemon stop
 
-# If the daemon is not reachable but the port is still occupied, terminate the matching PIDs.
+# 如果 daemon 不可达，但端口仍被旧进程占用，手动结束对应 PID。
 kill <worker-pid> <daemon-pid>
 
-# If they still do not exit, force terminate them.
+# 仍未退出时再强制结束。
 kill -9 <worker-pid> <daemon-pid>
 ```
 
-Only terminate processes that are clearly shown as `cc-switch daemon start` or `cc-switch proxy serve`. Do not kill unrelated apps just because they use a nearby port.
+只结束命令里明确显示为 `cc-switch daemon start` 或 `cc-switch proxy serve` 的进程。不要按端口号盲目结束其他应用。
 
-**Windows:**
+**Windows：**
 
 ```powershell
 netstat -ano | findstr :15722
 taskkill /PID <pid> /F
 ```
 
-Then restart:
+清理后重新运行：
 
 ```bash
 cc-switch proxy show
@@ -670,12 +497,12 @@ cc-switch
 </details>
 
 <details>
-<summary><b>Which apps are supported?</b></summary>
+<summary><b>支持哪些应用？</b></summary>
 
 <br>
 
-CC-Switch currently supports seven AI coding assistants:
-- **Claude Code** (`--app claude`, default)
+CC-Switch 目前支持七个 AI 编程助手：
+- **Claude Code** (`--app claude`，默认)
 - **Codex** (`--app codex`)
 - **Gemini** (`--app gemini`)
 - **OpenCode** (`--app opencode`)
@@ -683,7 +510,7 @@ CC-Switch currently supports seven AI coding assistants:
 - **OpenClaw** (`--app openclaw`)
 - **Pi** (`--app pi`)
 
-Use the global `--app` flag to specify which app to manage:
+使用全局 `--app` 参数指定要管理的应用：
 ```bash
 cc-switch --app codex provider list
 ```
@@ -691,80 +518,80 @@ cc-switch --app codex provider list
 </details>
 
 <details>
-<summary><b>How do I report bugs or request features?</b></summary>
+<summary><b>如何报告 bug 或请求新功能？</b></summary>
 
 <br>
 
-Please open an issue on our [GitHub Issues](https://github.com/saladday/cc-switch-cli/issues) page with:
-- Detailed description of the problem or feature request
-- Steps to reproduce (for bugs)
-- Your system information (OS, version)
-- Relevant logs or error messages
+请在我们的 [GitHub Issues](https://github.com/AjianNie/cc-switch-cli/issues) 页面提交问题，并包含：
+- 问题或功能请求的详细描述
+- 复现步骤（针对 bug）
+- 你的系统信息（操作系统、版本）
+- 相关日志或错误信息
 
 </details>
 
 ---
 
-## 🛠️ Development
+## 🛠️ 开发
 
-### Requirements
+### 环境要求
 
-- **Rust**: 1.85+ ([rustup](https://rustup.rs/))
-- **Cargo**: Bundled with Rust
+- **Rust**：1.85+（[rustup](https://rustup.rs/)）
+- **Cargo**：与 Rust 捆绑
 
-### Commands
+### 开发命令
 
 ```bash
 cd src-tauri
 
-cargo run                            # Development mode
-cargo run -- provider list           # Run specific command
-cargo build --release                # Build release
+cargo run                            # 开发模式
+cargo run -- provider list           # 运行特定命令
+cargo build --release                # 构建 release
 
-cargo fmt                            # Format code
-cargo clippy                         # Lint code
-cargo test                           # Run tests
+cargo fmt                            # 代码格式化
+cargo clippy                         # 代码检查
+cargo test                           # 运行测试
 ```
 
-### Library-only Builds
+### 仅构建核心库
 
-Embedding consumers can omit CLI/TUI dependencies:
+嵌入式调用方可以排除 CLI/TUI 依赖：
 
 ```toml
-cc-switch = { git = "https://github.com/SaladDay/cc-switch-cli.git", default-features = false }
+cc-switch = { git = "https://github.com/AjianNie/cc-switch-cli.git", default-features = false }
 ```
 
-The `cli` feature is enabled by default and is required for the `cc-switch` binary.
+`cli` 功能默认启用，并且是构建 `cc-switch` 二进制文件的必要条件。
 
-### Code Structure
+### 代码结构
 
 ```
 src-tauri/src/
 ├── cli/
-│   ├── commands/          # CLI subcommands (provider, mcp, prompts, skills, proxy, env, ...)
-│   ├── tui/               # Interactive TUI mode (ratatui)
-│   ├── interactive/       # Interactive entrypoint / TTY gate
-│   └── ui/                # UI utilities (tables, colors)
-├── services/              # Business logic (provider, mcp, prompt, webdav, ...)
-├── database/              # SQLite storage, migrations, backup
-├── main.rs                # CLI entry point
-└── ...                    # App-specific configs, proxy, error handling
+│   ├── commands/          # CLI 子命令（provider, mcp, prompts, skills, proxy, env, ...）
+│   ├── tui/               # 交互式 TUI 模式（ratatui）
+│   ├── interactive/       # 交互入口 / TTY 检查
+│   └── ui/                # UI 实用工具（表格、颜色）
+├── services/              # 业务逻辑（provider, mcp, prompt, webdav, ...）
+├── database/              # SQLite 存储、迁移、备份
+├── main.rs                # CLI 入口点
+└── ...                    # 各应用配置、代理、错误处理
 ```
 
 
-## 🤝 Contributing
+## 🤝 贡献
 
-Contributions welcome! This fork focuses on CLI functionality.
+欢迎贡献！本分支专注于 CLI 功能。
 
-**Before submitting PRs:**
-- ✅ Pass format check: `cargo fmt --check`
-- ✅ Pass linter: `cargo clippy`
-- ✅ Pass tests: `cargo test`
-- 💡 Open an issue for discussion first
+**提交 PR 前：**
+- ✅ 通过格式检查：`cargo fmt --check`
+- ✅ 通过代码检查：`cargo clippy`
+- ✅ 通过测试：`cargo test`
+- 💡 先开 issue 讨论
 
 ---
 
-## 📜 License
+## 📜 许可证
 
-- MIT © Original Author: Jason Young
-- CLI Fork Maintainer: saladday
+- MIT © 原作者：Jason Young
+- CLI 分支维护者：saladday

@@ -23,14 +23,8 @@ jobs:
           - arch: x64
             target: x86_64-unknown-linux-gnu
             use_cross: false
-          - arch: x64-musl
-            target: x86_64-unknown-linux-musl
-            use_cross: true
           - arch: arm64
             target: aarch64-unknown-linux-gnu
-            use_cross: true
-          - arch: arm64-musl
-            target: aarch64-unknown-linux-musl
             use_cross: true
     steps:
       - name: Checkout
@@ -63,8 +57,6 @@ jobs:
           mkdir -p dist
           cp "src-tauri/target/${{ matrix.target }}/release/cc-switch" dist/cc-switch
           tar -C dist -czf "cc-switch-cli-${GITHUB_REF_NAME}-linux-${{ matrix.arch }}.tar.gz" cc-switch
-          sha256sum "cc-switch-cli-${GITHUB_REF_NAME}-linux-${{ matrix.arch }}.tar.gz" > "cc-switch-cli-${GITHUB_REF_NAME}-linux-${{ matrix.arch }}.tar.gz.sha256"
-          cp "cc-switch-cli-${GITHUB_REF_NAME}-linux-${{ matrix.arch }}.tar.gz" "cc-switch-cli-linux-${{ matrix.arch }}.tar.gz"
 
       - name: Upload release assets
         uses: actions/upload-artifact@v4
@@ -72,8 +64,6 @@ jobs:
           name: linux-${{ matrix.arch }}
           path: |
             cc-switch-cli-${{ github.ref_name }}-linux-${{ matrix.arch }}.tar.gz
-            cc-switch-cli-${{ github.ref_name }}-linux-${{ matrix.arch }}.tar.gz.sha256
-            cc-switch-cli-linux-${{ matrix.arch }}.tar.gz
           if-no-files-found: error
 
   release:
@@ -91,15 +81,13 @@ jobs:
           pattern: linux-*
           merge-multiple: true
 
-      - name: Add installer
-        run: cp install.sh release-assets/install.sh
-
       - name: Create release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.ref_name }}
           name: CC Switch CLI ${{ github.ref_name }}
-          generate_release_notes: true
-          files: release-assets/*
+          body_path: docs/releases/${{ github.ref_name }}.md
+          generate_release_notes: false
+          files: release-assets/*.tar.gz
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

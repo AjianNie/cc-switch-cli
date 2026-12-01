@@ -55,6 +55,10 @@ pub struct DeepLinkImportRequest {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub opus_model: Option<String>,
 
+    /// Non-standard Claude environment values preserved from inline config.
+    #[serde(skip)]
+    pub(crate) custom_env: Option<serde_json::Map<String, Value>>,
+
     #[serde(skip_serializing_if = "Option::is_none")]
     pub content: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]

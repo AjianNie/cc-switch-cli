@@ -262,6 +262,12 @@ fn build_claude_settings(request: &DeepLinkImportRequest) -> serde_json::Value {
         );
     }
 
+    if let Some(custom_env) = &request.custom_env {
+        for (key, value) in custom_env {
+            env.entry(key.clone()).or_insert_with(|| value.clone());
+        }
+    }
+
     json!({ "env": env })
 }
 
@@ -546,7 +552,16 @@ fn merge_claude_config(
         })?;
 
     if request.api_key.as_ref().is_none_or(|s| s.is_empty()) {
-        if let Some(token) = env.get("ANTHROPIC_AUTH_TOKEN").and_then(|v| v.as_str()) {
+        let token = env
+            .get("ANTHROPIC_AUTH_TOKEN")
+            .and_then(|v| v.as_str())
+            .filter(|value| !value.is_empty())
+            .or_else(|| {
+                env.get("ANTHROPIC_API_KEY")
+                    .and_then(|v| v.as_str())
+                    .filter(|value| !value.is_empty())
+            });
+        if let Some(token) = token {
             request.api_key = Some(token.to_string());
         }
     }
@@ -589,6 +604,24 @@ fn merge_claude_config(
             .get("ANTHROPIC_DEFAULT_OPUS_MODEL")
             .and_then(|v| v.as_str())
             .map(|s| s.to_string());
+    }
+
+    let standard_keys = [
+        "ANTHROPIC_AUTH_TOKEN",
+        "ANTHROPIC_API_KEY",
+        "ANTHROPIC_BASE_URL",
+        "ANTHROPIC_MODEL",
+        "ANTHROPIC_DEFAULT_HAIKU_MODEL",
+        "ANTHROPIC_DEFAULT_SONNET_MODEL",
+        "ANTHROPIC_DEFAULT_OPUS_MODEL",
+    ];
+    let custom_env = env
+        .iter()
+        .filter(|(key, _)| !standard_keys.contains(&key.as_str()))
+        .map(|(key, value)| (key.clone(), value.clone()))
+        .collect::<serde_json::Map<_, _>>();
+    if !custom_env.is_empty() {
+        request.custom_env = Some(custom_env);
     }
 
     Ok(())
@@ -850,6 +883,72 @@ mod tests {
             "resource": "provider"
         }))
         .expect("build import request")
+    }
+
+    #[test]
+    fn claude_inline_config_preserves_custom_env_without_overriding_standard_fields() {
+        let mut request = import_request();
+        request.app = Some("claude".to_string());
+        request.api_key = Some("link-key".to_string());
+        request.endpoint = Some("https://link.example/v1".to_string());
+
+        merge_claude_config(
+            &mut request,
+            &json!({
+                "env": {
+                    "ANTHROPIC_API_KEY": "config-key",
+                    "ANTHROPIC_BASE_URL": "https://config.example/v1",
+                    "ANTHROPIC_CUSTOM_HEADERS": "x-custom: value",
+                    "HTTPS_PROXY": "http://proxy.example:8080"
+                }
+            }),
+        )
+        .expect("merge Claude config");
+
+        let settings = build_claude_settings(&request);
+        let env = settings.get("env").expect("Claude env");
+        assert_eq!(env["ANTHROPIC_AUTH_TOKEN"], "link-key");
+        assert_eq!(env["ANTHROPIC_BASE_URL"], "https://link.example/v1");
+        assert_eq!(env["ANTHROPIC_CUSTOM_HEADERS"], "x-custom: value");
+        assert_eq!(env["HTTPS_PROXY"], "http://proxy.example:8080");
+        assert!(env.get("ANTHROPIC_API_KEY").is_none());
+    }
+
+    #[test]
+    fn claude_inline_config_accepts_anthropic_api_key() {
+        let mut request = import_request();
+        merge_claude_config(
+            &mut request,
+            &json!({
+                "env": {
+                    "ANTHROPIC_API_KEY": "config-key",
+                    "ANTHROPIC_BASE_URL": "https://config.example/v1"
+                }
+            }),
+        )
+        .expect("merge Claude config");
+
+        assert_eq!(request.api_key.as_deref(), Some("config-key"));
+        let settings = build_claude_settings(&request);
+        assert_eq!(settings["env"]["ANTHROPIC_AUTH_TOKEN"], "config-key");
+        assert!(settings["env"].get("ANTHROPIC_API_KEY").is_none());
+    }
+
+    #[test]
+    fn claude_inline_config_falls_back_to_api_key_when_auth_token_is_empty() {
+        let mut request = import_request();
+        merge_claude_config(
+            &mut request,
+            &json!({
+                "env": {
+                    "ANTHROPIC_AUTH_TOKEN": "",
+                    "ANTHROPIC_API_KEY": "config-key"
+                }
+            }),
+        )
+        .expect("merge Claude config");
+
+        assert_eq!(request.api_key.as_deref(), Some("config-key"));
     }
 
     #[test]

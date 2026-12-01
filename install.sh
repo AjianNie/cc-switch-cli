@@ -102,15 +102,12 @@ linux_libc_mode() {
     auto|AUTO|"")
       printf 'auto'
       ;;
-    musl|MUSL)
-      printf 'musl'
-      ;;
     glibc|GLIBC|gnu|GNU)
       printf 'glibc'
       ;;
     *)
       err "Unsupported CC_SWITCH_LINUX_LIBC value: ${LINUX_LIBC}"
-      err "Use one of: auto, musl, glibc"
+      err "Use one of: auto, glibc"
       exit 1
       ;;
   esac
@@ -124,20 +121,14 @@ set_linux_asset() {
   case "${arch}" in
     x86_64|amd64)
       case "${mode}" in
-        auto|musl)
-          ASSET_NAME="cc-switch-cli-linux-x64-musl.tar.gz"
-          ;;
-        glibc)
+        auto|glibc)
           ASSET_NAME="cc-switch-cli-linux-x64.tar.gz"
           ;;
       esac
       ;;
     aarch64|arm64)
       case "${mode}" in
-        auto|musl)
-          ASSET_NAME="cc-switch-cli-linux-arm64-musl.tar.gz"
-          ;;
-        glibc)
+        auto|glibc)
           ASSET_NAME="cc-switch-cli-linux-arm64.tar.gz"
           ;;
       esac
@@ -150,14 +141,8 @@ set_linux_asset() {
   esac
 
   case "${mode}" in
-    auto)
-      info "Linux auto mode uses the static musl build and does not fall back to glibc."
-      ;;
-    musl)
-      info "Using Linux musl build because CC_SWITCH_LINUX_LIBC=${LINUX_LIBC}."
-      ;;
-    glibc)
-      info "Using Linux glibc build because CC_SWITCH_LINUX_LIBC=${LINUX_LIBC}."
+    auto|glibc)
+      info "Using the published Linux GNU/glibc package."
       ;;
   esac
 }
@@ -172,15 +157,17 @@ detect_asset() {
 
   case "${os}" in
     Darwin)
-      # Universal binary works on both Apple Silicon and Intel
-      ASSET_NAME="cc-switch-cli-darwin-universal.tar.gz"
+      err "Prebuilt releases are currently available for Linux x64 and ARM64 only."
+      err "Build from source or see available release assets: ${RELEASES_URL}"
+      exit 1
       ;;
     Linux)
       set_linux_asset "${arch}"
       ;;
     MINGW*|MSYS*|CYGWIN*|Windows_NT)
       err "This script does not support Windows."
-      err "Download cc-switch-cli-windows-x64.zip from: ${RELEASES_URL}"
+      err "Prebuilt releases are currently available for Linux x64 and ARM64 only."
+      err "Build from source or see available release assets: ${RELEASES_URL}"
       exit 1
       ;;
     *)

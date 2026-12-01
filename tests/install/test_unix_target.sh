@@ -9,6 +9,7 @@ mkdir -p "$test_root"/{bin,home,release,tmp}
 cat > "$test_root/bin/curl" <<'CURL'
 #!/usr/bin/env bash
 set -euo pipefail
+printf '%s\n' "$*" > "$CC_SWITCH_TEST_ROOT/download-command"
 touch "$CC_SWITCH_TEST_ROOT/download-attempt"
 while [[ "$#" -gt 0 ]]; do
   if [[ "$1" == --output ]]; then
@@ -60,5 +61,6 @@ printf '#!/bin/sh\nprintf "old\\n"\n' > "$test_root/install/cc-switch"
 chmod +x "$test_root/install/cc-switch"
 run_installer > "$test_root/output" 2>&1
 test -e "$test_root/download-attempt"
+grep -q 'cc-switch-cli-linux-x64.tar.gz' "$test_root/download-command"
 test "$("$test_root/install/cc-switch")" = 'cc-switch test'
 echo 'Installer rejects directory and broken-link targets and replaces a regular executable'
