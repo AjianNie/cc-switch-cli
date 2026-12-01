@@ -12,6 +12,7 @@
 - **CLI PR [#339](https://github.com/SaladDay/cc-switch-cli/pull/339) — 不适用于当前 fork**：它修复 takeover 期间更新 Claude common config 后实时设置未刷新；当前 fork 的 Claude common-config API 已拒绝此操作，要求通过供应商配置编辑器修改，因此该触发路径不存在。
 - **CLI PR [#322](https://github.com/SaladDay/cc-switch-cli/pull/322) — 按用户要求排除**：未评估、未采纳，不纳入本轮实现。
 - **Fork 内置更新仓库 — 已修复到 v5.11.5 重发版**：Cargo 包元数据原指向 `SaladDay/cc-switch-cli`，导致 `cc-switch update` 会检查原 CLI 仓库。已将仓库元数据改为 `AjianNie/cc-switch-cli`，并在安装说明中列出内置更新命令及指定版本用法。
+- **GitHub Actions Node.js 20 弃用告警 — 已修复到 v5.11.5 重发版**：将 checkout、artifact upload/download 与 GitHub Release actions 更新至使用 Node.js 24 的官方版本。
 
 ## [Unreleased]
 
@@ -28,6 +29,7 @@
 - **Claude 深链导入**：保留内嵌配置中的自定义环境变量；当 `ANTHROPIC_AUTH_TOKEN` 为空时回退到 `ANTHROPIC_API_KEY`。来源为 CLI PR [#266](https://github.com/SaladDay/cc-switch-cli/pull/266)。
 - **智谱配额查询**：根据供应商配置 URL 的主机名选择中国站或国际站额度接口，避免区域不匹配导致查询失败。部分采纳 CLI PR [#264](https://github.com/SaladDay/cc-switch-cli/pull/264)，Claude 流式用量修正已有等效实现。
 - **Fork 内置更新**：将 Cargo 仓库元数据改为个人 fork，确保 `cc-switch update` 检查本仓库 Release，而非原 CLI 仓库。
+- **Release workflow**：升级到 Node.js 24 运行时的官方 actions，避免 runner 强制迁移运行时的弃用告警。
 
 ### 已采纳的 CLI 仓库 PR
 
