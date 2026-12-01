@@ -32,6 +32,7 @@ scripts/*
 
 .agent/
 .agents/
+/.codegraph/
 /.agents/skills/review-pr/
 .worktrees/
 docs/superpowers/
