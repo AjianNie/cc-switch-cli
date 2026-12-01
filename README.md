@@ -9,7 +9,6 @@
 [![Version](https://img.shields.io/badge/version-5.11.5-blue.svg)](https://github.com/AjianNie/cc-switch-cli/releases)
 [![Prebuilt binaries](https://img.shields.io/badge/prebuilt-Linux%20x64%20%7C%20ARM64-lightgrey.svg)](https://github.com/AjianNie/cc-switch-cli/releases)
 [![Built with Rust](https://img.shields.io/badge/built%20with-Rust-orange.svg)](https://www.rust-lang.org/)
-[![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
 中文
 
@@ -19,7 +18,11 @@
 
 ## 📖 关于本项目
 
-本项目是原版 [CC-Switch](https://github.com/farion1231/cc-switch) 的 **CLI 分支**。🔄 WebDAV 同步功能与上游项目完全兼容。
+本仓库是 [AjianNie/cc-switch-cli](https://github.com/AjianNie/cc-switch-cli) 的个人维护 fork，基于 [SaladDay/cc-switch-cli](https://github.com/SaladDay/cc-switch-cli) 的 CLI 版本，并参考桌面版 [farion1231/cc-switch](https://github.com/farion1231/cc-switch) 的实现处理共享问题。
+
+维护重点是 Linux x64/ARM64 发布、服务器环境下的 CLI/TUI 行为、上游重要修复移植，以及候选 CLI PR 的审查记录。PR 采纳、暂缓或不适用的原因记录在 [CHANGELOG.md](CHANGELOG.md) 的「PR 评估进度」中，便于后续维护者接续工作。
+
+WebDAV 同步数据与上游项目兼容。
 
 
 **更新日志：** [CHANGELOG.md](CHANGELOG.md)
@@ -107,6 +110,8 @@ curl -fsSL https://raw.githubusercontent.com/AjianNie/cc-switch-cli/main/install
 默认安装到 `~/.local/bin`。设置 `CC_SWITCH_INSTALL_DIR` 可自定义目录；已有可执行文件时，可设置 `CC_SWITCH_FORCE=1` 允许覆盖。Release 仅提供 Linux GNU/glibc 安装包，支持 AMD64/x64（`x86_64`）和 ARM64（`aarch64`）。
 
 手动下载时，请从 [最新 Release](https://github.com/AjianNie/cc-switch-cli/releases/latest) 选择 `cc-switch-cli-linux-x64.tar.gz` 或 `cc-switch-cli-linux-arm64.tar.gz`。
+
+更新已有的源码版或手动安装版，可直接运行 `cc-switch update`。也可以重新执行上面的安装命令，或运行 `bash <(curl -fsSL https://raw.githubusercontent.com/AjianNie/cc-switch-cli/main/install.sh) v5.11.5` 安装指定版本。Homebrew 管理的安装应使用 `brew upgrade cc-switch`。
 
 macOS 和 Windows 当前没有预编译 Release 包，请从源码构建。
 
@@ -577,21 +582,3 @@ src-tauri/src/
 ├── main.rs                # CLI 入口点
 └── ...                    # 各应用配置、代理、错误处理
 ```
-
-
-## 🤝 贡献
-
-欢迎贡献！本分支专注于 CLI 功能。
-
-**提交 PR 前：**
-- ✅ 通过格式检查：`cargo fmt --check`
-- ✅ 通过代码检查：`cargo clippy`
-- ✅ 通过测试：`cargo test`
-- 💡 先开 issue 讨论
-
----
-
-## 📜 许可证
-
-- MIT © 原作者：Jason Young
-- CLI 分支维护者：saladday
