@@ -10,8 +10,6 @@
 [![Prebuilt binaries](https://img.shields.io/badge/prebuilt-Linux%20x64%20%7C%20ARM64-lightgrey.svg)](https://github.com/AjianNie/cc-switch-cli/releases)
 [![Built with Rust](https://img.shields.io/badge/built%20with-Rust-orange.svg)](https://www.rust-lang.org/)
 
-中文
-
 </div>
 
 ---
