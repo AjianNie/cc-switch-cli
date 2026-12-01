@@ -185,6 +185,23 @@ pub async fn build_passthrough_response(
     first_byte_timeout: Option<Duration>,
     idle_timeout: Option<Duration>,
 ) -> Result<PreparedResponse, ProxyError> {
+    build_passthrough_response_inner(response, first_byte_timeout, idle_timeout, false).await
+}
+
+pub async fn build_codex_native_responses_response(
+    response: LiveResponse,
+    first_byte_timeout: Option<Duration>,
+    idle_timeout: Option<Duration>,
+) -> Result<PreparedResponse, ProxyError> {
+    build_passthrough_response_inner(response, first_byte_timeout, idle_timeout, true).await
+}
+
+async fn build_passthrough_response_inner(
+    response: LiveResponse,
+    first_byte_timeout: Option<Duration>,
+    idle_timeout: Option<Duration>,
+    repair_codex_responses: bool,
+) -> Result<PreparedResponse, ProxyError> {
     let status = response.status();
 
     if is_sse_response(&response) {
@@ -198,6 +215,15 @@ pub async fn build_passthrough_response(
             idle_timeout,
             Some(stream_completion.clone()),
         );
+        let stream = if repair_codex_responses {
+            Box::pin(
+                super::providers::responses_late_arguments::create_late_arguments_repair_stream(
+                    stream,
+                ),
+            ) as futures::stream::BoxStream<'static, Result<Bytes, std::io::Error>>
+        } else {
+            Box::pin(stream)
+        };
         return builder
             .body(Body::from_stream(stream))
             .map(|response| PreparedResponse::streaming(response, stream_completion))

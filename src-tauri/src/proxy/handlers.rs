@@ -707,6 +707,27 @@ async fn handle_passthrough_request(
                 )
                 .await
             }
+            super::forwarder::StreamingResponse::Live(response)
+                if status.is_success()
+                    && matches!(
+                        endpoint
+                            .split_once('?')
+                            .map_or(endpoint.as_str(), |(path, _)| path),
+                        "/responses" | "/v1/responses"
+                    )
+                    && !converts_codex_chat
+                    && !converts_codex_anthropic
+                    && super::providers::provider_needs_responses_late_arguments_repair(
+                        &forward_result.provider,
+                    ) =>
+            {
+                super::response::build_codex_native_responses_response(
+                    response,
+                    remaining_timeout(first_byte_timeout, request_started_at),
+                    context.streaming_idle_timeout(),
+                )
+                .await
+            }
             super::forwarder::StreamingResponse::Live(response) => {
                 build_passthrough_response(
                     response,

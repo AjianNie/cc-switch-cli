@@ -127,6 +127,10 @@ pub fn should_convert_codex_responses_to_anthropic(provider: &Provider, endpoint
     ) && codex_provider_uses_anthropic(provider)
 }
 
+pub fn provider_needs_responses_late_arguments_repair(provider: &Provider) -> bool {
+    provider.category.as_deref() != Some("official") && !provider.is_codex_oauth()
+}
+
 /// Whether a converted Codex Responses request may send `prompt_cache_key` to
 /// its Chat Completions upstream. Unknown OpenAI-compatible gateways default to
 /// false because many reject unsupported request fields with HTTP 400.
