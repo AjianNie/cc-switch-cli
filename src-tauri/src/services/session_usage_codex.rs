@@ -3999,6 +3999,7 @@ mod tests {
             );
             let child_before = fs::read(&child).unwrap();
             if bad == "metadata" {
+                std::thread::sleep(std::time::Duration::from_millis(10));
                 page_lines[0]["payload"]["id"] = serde_json::json!(PARENT_ID);
                 write_jsonl(&candidate, &page_lines);
             } else {
