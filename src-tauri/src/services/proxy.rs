@@ -2141,12 +2141,19 @@ impl ProxyService {
     async fn prepare_codex_live_backup_replacement(
         &self,
         provider: &Provider,
-        effective_settings: Value,
+        mut effective_settings: Value,
     ) -> Result<Value, String> {
+        let current_live = self.read_codex_live().ok();
+        if let Some(current_live) = current_live.as_ref() {
+            Self::preserve_toml_mcp_servers_from_existing_config(
+                &mut effective_settings,
+                current_live,
+            )?;
+        }
         let existing_backup_value = self
             .load_live_backup_value(&AppType::Codex)
             .await?
-            .or_else(|| self.read_codex_live().ok());
+            .or(current_live);
         Self::prepare_codex_backup_from_existing(
             provider,
             effective_settings,
@@ -2264,6 +2271,18 @@ impl ProxyService {
         let existing_doc = existing_config
             .parse::<toml_edit::DocumentMut>()
             .map_err(|e| format!("解析现有 config.toml 备份失败: {e}"))?;
+
+        for key in [
+            "model_context_window",
+            "model_auto_compact_token_limit",
+            "tool_output_token_limit",
+        ] {
+            if target_doc.get(key).is_none() {
+                if let Some(value) = existing_doc.get(key) {
+                    target_doc.as_table_mut().insert(key, value.clone());
+                }
+            }
+        }
 
         if let Some(existing_mcp_servers) = existing_doc.get("mcp_servers") {
             match target_doc.get_mut("mcp_servers") {
@@ -6361,7 +6380,10 @@ wire_api = "responses"
         .expect("seed codex auth.json");
         write_text_file(
             &get_codex_config_path(),
-            r#"model_provider = "default"
+            r#"model_context_window = 600000
+model_auto_compact_token_limit = 520000
+tool_output_token_limit = 24000
+model_provider = "default"
 
 [model_providers.default]
 base_url = "https://api.openai.com/v1"
@@ -6399,6 +6421,27 @@ base_url = "https://api.openai.com/v1"
             .await
             .expect("enable codex takeover");
         service.stop().await.expect("stop proxy runtime");
+
+        let live_config = std::fs::read_to_string(get_codex_config_path())
+            .expect("read Codex config after takeover");
+        let live_doc = live_config
+            .parse::<toml_edit::DocumentMut>()
+            .expect("parse Codex config after takeover");
+        assert_eq!(
+            live_doc["model_context_window"].as_integer(),
+            Some(600_000),
+            "takeover should preserve the user's top-level model context window"
+        );
+        assert_eq!(
+            live_doc["model_auto_compact_token_limit"].as_integer(),
+            Some(520_000),
+            "takeover should preserve the user's top-level auto-compaction budget"
+        );
+        assert_eq!(
+            live_doc["tool_output_token_limit"].as_integer(),
+            Some(24_000),
+            "takeover should preserve the user's top-level tool output limit"
+        );
 
         let updated = db
             .get_provider_by_id("codex-provider", "codex")
@@ -8859,7 +8902,10 @@ requires_openai_auth = true
                 "auth": {
                     "OPENAI_API_KEY": PROXY_TOKEN_PLACEHOLDER
                 },
-                "config": r#"model_provider = "rightcode"
+                "config": r#"model_context_window = 600000
+model_auto_compact_token_limit = 520000
+tool_output_token_limit = 24000
+model_provider = "rightcode"
 model = "gpt-5.4"
 
 [model_providers.rightcode]
@@ -8897,6 +8943,27 @@ requires_openai_auth = true
             .expect("backup config string");
         let parsed_backup: toml::Value =
             toml::from_str(backup_config).expect("parse backup config");
+        assert_eq!(
+            parsed_backup
+                .get("model_context_window")
+                .and_then(|v| v.as_integer()),
+            Some(600_000),
+            "restore backup should retain the user's top-level context window"
+        );
+        assert_eq!(
+            parsed_backup
+                .get("model_auto_compact_token_limit")
+                .and_then(|v| v.as_integer()),
+            Some(520_000),
+            "restore backup should retain the user's top-level auto-compaction budget"
+        );
+        assert_eq!(
+            parsed_backup
+                .get("tool_output_token_limit")
+                .and_then(|v| v.as_integer()),
+            Some(24_000),
+            "restore backup should retain the user's top-level tool output limit"
+        );
         assert_eq!(
             parsed_backup.get("model_provider").and_then(|v| v.as_str()),
             Some("aihubmix"),
@@ -8974,6 +9041,27 @@ requires_openai_auth = true
             parsed_live.get("model_provider").and_then(|v| v.as_str()),
             Some("aihubmix"),
             "active Codex live config should use the hot-switched provider snapshot"
+        );
+        assert_eq!(
+            parsed_live
+                .get("model_context_window")
+                .and_then(|v| v.as_integer()),
+            Some(600_000),
+            "hot switching should preserve the user's top-level context window"
+        );
+        assert_eq!(
+            parsed_live
+                .get("model_auto_compact_token_limit")
+                .and_then(|v| v.as_integer()),
+            Some(520_000),
+            "hot switching should preserve the user's top-level auto-compaction budget"
+        );
+        assert_eq!(
+            parsed_live
+                .get("tool_output_token_limit")
+                .and_then(|v| v.as_integer()),
+            Some(24_000),
+            "hot switching should preserve the user's top-level tool output limit"
         );
         assert_eq!(
             live.get("auth")
