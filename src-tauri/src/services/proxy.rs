@@ -1967,9 +1967,7 @@ impl ProxyService {
         };
         let app_key = activation.app_type.as_str();
         if let Err(start_error) = self.set_managed_session_for_app(app_key, true).await {
-            let managed_worker_active = self
-                .has_managed_worker_for_app(&activation.app_type)
-                .await;
+            let managed_worker_active = self.has_managed_worker_for_app(&activation.app_type).await;
             if managed_worker_active
                 && self.detect_takeover_in_live_config_for_app(&activation.app_type)
             {
