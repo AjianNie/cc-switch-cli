@@ -98,7 +98,7 @@ pub enum Commands {
     #[command(subcommand)]
     Start(commands::start::StartCommand),
 
-    /// Manage the cc-switch supervisor daemon (start/stop/status/logs)
+    /// Manage the cc-switch supervisor daemon (start/stop/status/logs/autostart)
     #[cfg(unix)]
     #[command(subcommand)]
     Daemon(commands::daemon::DaemonCommand),

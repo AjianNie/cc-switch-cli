@@ -24,6 +24,12 @@ pub enum DaemonCommand {
         #[arg(long)]
         detach: bool,
     },
+    /// Install and enable daemon startup at boot for the current user.
+    #[cfg(target_os = "linux")]
+    EnableAutostart,
+    /// Disable and remove daemon startup at boot.
+    #[cfg(target_os = "linux")]
+    DisableAutostart,
     /// Tell the running daemon to stop the worker (if any) and exit.
     Stop,
     /// Print daemon status (running, worker pid, restart count).
@@ -35,6 +41,18 @@ pub enum DaemonCommand {
 pub fn execute(cmd: DaemonCommand) -> Result<(), AppError> {
     match cmd {
         DaemonCommand::Start { detach } => start_daemon(detach),
+        #[cfg(target_os = "linux")]
+        DaemonCommand::EnableAutostart => {
+            daemon::autostart::enable().map_err(AppError::Message)?;
+            println!("{}", success("daemon autostart enabled"));
+            Ok(())
+        }
+        #[cfg(target_os = "linux")]
+        DaemonCommand::DisableAutostart => {
+            daemon::autostart::disable().map_err(AppError::Message)?;
+            println!("{}", success("daemon autostart disabled"));
+            Ok(())
+        }
         DaemonCommand::Stop => stop_daemon(),
         DaemonCommand::Status => status_daemon(),
         DaemonCommand::Logs => show_log_path(),

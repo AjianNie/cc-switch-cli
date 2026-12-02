@@ -9,6 +9,7 @@
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::process::Stdio;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -102,6 +103,7 @@ pub struct Supervisor {
     socket_path: PathBuf,
     binary_path: PathBuf,
     shutdown_notify: Arc<Notify>,
+    accepting_requests: Arc<AtomicBool>,
 }
 
 impl Supervisor {
@@ -115,6 +117,7 @@ impl Supervisor {
             socket_path,
             binary_path,
             shutdown_notify: Arc::new(Notify::new()),
+            accepting_requests: Arc::new(AtomicBool::new(false)),
         }
     }
 
@@ -122,9 +125,78 @@ impl Supervisor {
         self.shutdown_notify.clone()
     }
 
+    pub fn mark_startup_recovery_complete(&self) {
+        self.accepting_requests.store(true, Ordering::Release);
+    }
+
     pub async fn recover_on_startup(&self) -> Result<(), String> {
         self.adopt_persisted_workers_on_startup().await?;
-        self.proxy.recover_takeovers_on_startup().await
+        let preserve_desired = self.resume_enabled_takeovers_on_startup().await;
+        self.proxy
+            .recover_takeovers_on_startup_preserving(&preserve_desired)
+            .await
+    }
+
+    async fn resume_enabled_takeovers_on_startup(&self) -> Vec<AppType> {
+        let mut preserve_desired = Vec::new();
+        for app in [AppType::Claude, AppType::Codex, AppType::Gemini] {
+            let config = self
+                .db
+                .get_proxy_config_for_app(app.as_str())
+                .await
+                .map_err(|error| error.to_string());
+            self.resume_enabled_app_on_startup(app, config, &mut preserve_desired)
+                .await;
+        }
+        preserve_desired
+    }
+
+    async fn resume_enabled_app_on_startup(
+        &self,
+        app: AppType,
+        config: Result<crate::proxy::types::AppProxyConfig, String>,
+        preserve_desired: &mut Vec<AppType>,
+    ) {
+        let config = match config {
+            Ok(config) => config,
+            Err(error) => {
+                log::warn!(
+                    "[daemon] loading {} takeover state for startup failed; preserving it for retry: {error}",
+                    app.as_str()
+                );
+                preserve_desired.push(app);
+                return;
+            }
+        };
+        if !config.enabled {
+            return;
+        }
+
+        // Re-run the same validated activation path used by foreground
+        // requests. In particular this starts a new worker rather than
+        // trusting a persisted PID from before an OS reboot.
+        match self
+            .handle_ensure_worker_with_cleanup(app.as_str(), None, false)
+            .await
+        {
+            Response::Worker { .. } => {
+                log::info!("[daemon] restored {} takeover on startup", app.as_str());
+            }
+            Response::Error { message } => {
+                log::warn!(
+                    "[daemon] restoring {} takeover on startup failed; keeping desired state for retry: {message}",
+                    app.as_str()
+                );
+                preserve_desired.push(app);
+            }
+            other => {
+                log::warn!(
+                    "[daemon] restoring {} takeover returned unexpected response: {other:?}",
+                    app.as_str()
+                );
+                preserve_desired.push(app);
+            }
+        }
     }
 
     async fn adopt_persisted_workers_on_startup(&self) -> Result<(), String> {
@@ -310,6 +382,16 @@ impl Supervisor {
         app_type: &str,
         fallback_provider_id: Option<&str>,
     ) -> Response {
+        self.handle_ensure_worker_with_cleanup(app_type, fallback_provider_id, true)
+            .await
+    }
+
+    async fn handle_ensure_worker_with_cleanup(
+        &self,
+        app_type: &str,
+        fallback_provider_id: Option<&str>,
+        cleanup_after_activation_failure: bool,
+    ) -> Response {
         let app = match parse_app_type(app_type) {
             Some(a) => a,
             None => {
@@ -345,11 +427,18 @@ impl Supervisor {
         .await;
 
         if let Err(err) = activation {
-            log::warn!(
-                "[daemon] enabling {} takeover failed after worker start, cleaning up: {err}",
-                app.as_str()
-            );
-            self.stop_worker_after_enable_failure(app.clone()).await;
+            if cleanup_after_activation_failure {
+                log::warn!(
+                    "[daemon] enabling {} takeover failed after worker start, cleaning up: {err}",
+                    app.as_str()
+                );
+                self.stop_worker_after_enable_failure(app.clone()).await;
+            } else {
+                log::warn!(
+                    "[daemon] enabling {} takeover failed during startup; preserving its desired state: {err}",
+                    app.as_str()
+                );
+            }
             return Response::Error { message: err };
         }
 
@@ -1143,6 +1232,13 @@ impl Supervisor {
 
 impl Handler for Supervisor {
     async fn handle(&self, request: Request) -> Response {
+        if !self.accepting_requests.load(Ordering::Acquire)
+            && !matches!(&request, Request::WorkerHello { .. })
+        {
+            return Response::Error {
+                message: "daemon startup recovery is still in progress".to_string(),
+            };
+        }
         match request {
             Request::EnsureWorker {
                 app_type,
@@ -1341,6 +1437,76 @@ mod tests {
                 .expect("write fake status response");
         });
         (server, port)
+    }
+
+    #[tokio::test]
+    #[serial_test::serial]
+    async fn startup_recovery_keeps_enabled_codex_takeover_when_worker_cannot_start() {
+        let temp_home = tempfile::tempdir().expect("create temp home");
+        let _env = TestEnvGuard::isolated(temp_home.path());
+        let db = Arc::new(Database::memory().expect("create database"));
+        db.set_proxy_flags_sync("codex", true, false)
+            .expect("persist desired Codex takeover");
+        let supervisor = supervisor_for_test(db.clone(), temp_home.path());
+
+        supervisor
+            .recover_on_startup()
+            .await
+            .expect("recover while retaining desired Codex takeover state");
+
+        assert_eq!(db.get_proxy_flags_sync("codex"), (true, false));
+    }
+
+    #[tokio::test]
+    #[serial_test::serial]
+    async fn startup_config_read_failure_preserves_codex_for_successful_later_cleanup_read() {
+        let temp_home = tempfile::tempdir().expect("create temp home");
+        let _env = TestEnvGuard::isolated(temp_home.path());
+        let db = Arc::new(Database::memory().expect("create database"));
+        db.set_proxy_flags_sync("codex", true, false)
+            .expect("persist desired Codex takeover");
+        db.save_live_backup("codex", r#"{"config":"previous config"}"#)
+            .await
+            .expect("save live backup");
+        let supervisor = supervisor_for_test(db.clone(), temp_home.path());
+        let mut preserve_desired = Vec::new();
+
+        // Model a transient failure on the first read; the following cleanup
+        // pass can read the database successfully but must not discard state.
+        supervisor
+            .resume_enabled_app_on_startup(
+                AppType::Codex,
+                Err("transient database read failure".to_string()),
+                &mut preserve_desired,
+            )
+            .await;
+        supervisor
+            .proxy
+            .recover_takeovers_on_startup_preserving(&preserve_desired)
+            .await
+            .expect("cleanup other apps and preserve unreadable Codex state");
+
+        assert_eq!(db.get_proxy_flags_sync("codex"), (true, false));
+        assert!(db
+            .get_live_backup("codex")
+            .await
+            .expect("read Codex backup after retry path")
+            .is_some());
+    }
+
+    #[tokio::test]
+    async fn startup_gate_allows_worker_hello_but_rejects_foreground_requests() {
+        let db = Arc::new(Database::memory().expect("create database"));
+        let supervisor = supervisor_for_test(db, Path::new("/tmp"));
+
+        let response = supervisor.handle(Request::Status).await;
+        assert!(
+            matches!(response, Response::Error { message } if message.contains("startup recovery"))
+        );
+
+        supervisor.mark_startup_recovery_complete();
+        let response = supervisor.handle(Request::Status).await;
+        assert!(matches!(response, Response::Status { .. }));
     }
 
     #[tokio::test]

@@ -5,6 +5,8 @@
 //! aligned with the actual worker state. Foreground TUI/CLI processes talk to
 //! the daemon via a Unix domain socket.
 
+#[cfg(target_os = "linux")]
+pub mod autostart;
 pub mod ipc;
 pub mod logging;
 pub(crate) mod migration;
@@ -126,25 +128,32 @@ pub async fn run(binary_path: PathBuf, pidfile: &PidFile) -> Result<(), String> 
     crate::services::session_usage::spawn_periodic_session_usage_sync(db.clone(), "daemon");
     Database::spawn_periodic_usage_maintenance(db.clone(), "daemon");
     let supervisor = Supervisor::new(db, socket_path.clone(), binary_path);
-
-    if let Err(err) = supervisor.recover_on_startup().await {
-        log::warn!("[daemon] startup recovery: {err}");
-    }
-
     let listener = ipc::server::bind(&socket_path)
         .map_err(|err| format!("bind socket {}: {err}", socket_path.display()))?;
     log::info!("[daemon] listening on {}", socket_path.display());
 
     let shutdown = supervisor.shutdown_signal();
     let supervisor_arc = Arc::new(supervisor);
-
     install_signal_handlers(supervisor_arc.clone());
 
-    ipc::server::run(listener, supervisor_arc, async move {
-        shutdown.notified().await;
-    })
-    .await;
+    // The IPC accept loop must be live during recovery: freshly spawned proxy
+    // workers register themselves through WorkerHello before startup can finish.
+    let server_supervisor = supervisor_arc.clone();
+    let server_task = tokio::spawn(async move {
+        ipc::server::run(listener, server_supervisor, async move {
+            shutdown.notified().await;
+        })
+        .await;
+    });
 
+    if let Err(err) = supervisor_arc.recover_on_startup().await {
+        log::warn!("[daemon] startup recovery: {err}");
+    }
+    supervisor_arc.mark_startup_recovery_complete();
+
+    server_task
+        .await
+        .map_err(|err| format!("daemon IPC server task failed: {err}"))?;
     log::info!("[daemon] exiting");
     let _ = std::fs::remove_file(&socket_path);
     Ok(())

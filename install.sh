@@ -295,6 +295,33 @@ detect_current_shell_name() {
   fi
 }
 
+setup_daemon_autostart() {
+  local os
+  os="$(uname -s)"
+  if [[ "${os}" != "Linux" || "${CC_SWITCH_AUTOSTART:-1}" == "0" ]]; then
+    return 0
+  fi
+
+  info "Enabling CC-Switch daemon at system boot (systemd, OpenRC, or runit)"
+  if [[ "$(id -u)" == "0" ]]; then
+    if ! "${TARGET}" daemon enable-autostart; then
+      warn "Could not enable daemon autostart. Run: ${TARGET} daemon enable-autostart"
+    fi
+  elif command -v sudo >/dev/null 2>&1; then
+    local preserved_env=() key
+    for key in CC_SWITCH_CONFIG_DIR CODEX_HOME CLAUDE_CONFIG_DIR XDG_CONFIG_HOME XDG_STATE_HOME; do
+      if [[ -v "${key}" ]]; then
+        preserved_env+=("${key}=${!key}")
+      fi
+    done
+    if ! sudo env "${preserved_env[@]}" "${TARGET}" daemon enable-autostart; then
+      warn "Could not enable daemon autostart. Run: sudo ${TARGET} daemon enable-autostart"
+    fi
+  else
+    warn "Boot service setup needs administrator privileges. Run: sudo ${TARGET} daemon enable-autostart"
+  fi
+}
+
 print_completions_hint() {
   local shell_name="$1"
 
@@ -333,6 +360,7 @@ main() {
   install_binary
 
   info "Installed ${BIN_NAME} to ${TARGET}"
+  setup_daemon_autostart
   check_path_shadow
   check_path
   local shell_name

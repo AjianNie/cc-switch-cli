@@ -6,7 +6,7 @@
 
 **通过交互式 TUI 或脚本化 CLI，统一管理 Claude Code、Codex、Gemini、OpenCode、Hermes、OpenClaw 和 Pi。**
 
-[![Version](https://img.shields.io/badge/version-5.11.5-blue.svg)](https://github.com/AjianNie/cc-switch-cli/releases)
+[![Version](https://img.shields.io/badge/version-5.11.6-blue.svg)](https://github.com/AjianNie/cc-switch-cli/releases)
 [![Prebuilt binaries](https://img.shields.io/badge/prebuilt-Linux%20x64%20%7C%20ARM64-lightgrey.svg)](https://github.com/AjianNie/cc-switch-cli/releases)
 [![Built with Rust](https://img.shields.io/badge/built%20with-Rust-orange.svg)](https://www.rust-lang.org/)
 
@@ -105,11 +105,11 @@ cc-switch --app pi provider list        # 管理 Pi 供应商
 curl -fsSL https://raw.githubusercontent.com/AjianNie/cc-switch-cli/main/install.sh | bash
 ```
 
-默认安装到 `~/.local/bin`。设置 `CC_SWITCH_INSTALL_DIR` 可自定义目录；已有可执行文件时，可设置 `CC_SWITCH_FORCE=1` 允许覆盖。Release 仅提供 Linux GNU/glibc 安装包，支持 AMD64/x64（`x86_64`）和 ARM64（`aarch64`）。
+默认安装到 `~/.local/bin`。设置 `CC_SWITCH_INSTALL_DIR` 可自定义目录；已有可执行文件时，可设置 `CC_SWITCH_FORCE=1` 允许覆盖。Linux 安装器默认尝试启用系统开机服务（需要 `sudo` 权限）；设置 `CC_SWITCH_AUTOSTART=0` 可跳过。支持 systemd、OpenRC 和 runit。Release 仅提供 Linux GNU/glibc 安装包，支持 AMD64/x64（`x86_64`）和 ARM64（`aarch64`）。
 
 手动下载时，请从 [最新 Release](https://github.com/AjianNie/cc-switch-cli/releases/latest) 选择 `cc-switch-cli-linux-x64.tar.gz` 或 `cc-switch-cli-linux-arm64.tar.gz`。
 
-更新已有的源码版或手动安装版，可直接运行 `cc-switch update`。也可以重新执行上面的安装命令，或运行 `bash <(curl -fsSL https://raw.githubusercontent.com/AjianNie/cc-switch-cli/main/install.sh) v5.11.5` 安装指定版本。Homebrew 管理的安装应使用 `brew upgrade cc-switch`。
+更新已有的源码版或手动安装版，可直接运行 `cc-switch update`。也可以重新执行上面的安装命令，或运行 `bash <(curl -fsSL https://raw.githubusercontent.com/AjianNie/cc-switch-cli/main/install.sh) v5.11.6` 安装指定版本。Homebrew 管理的安装应使用 `brew upgrade cc-switch`。
 
 macOS 和 Windows 当前没有预编译 Release 包，请从源码构建。
 
@@ -330,7 +330,7 @@ cc-switch --app codex proxy config --listen-port 15722
 cc-switch proxy serve --takeover claude           # 前台调试模式；存在 daemon 托管路由时会拒绝运行
 ```
 
-普通 CLI/TUI 的代理启用/禁用操作都会通过 daemon 执行。首次启用任一应用代理路由时 daemon 会自动启动；每个活跃的受支持应用（Claude、Codex、Gemini）各有一个 worker；当没有任何活跃代理路由时 daemon 会自动退出。
+普通 CLI/TUI 的代理启用/禁用操作都会通过 daemon 执行。首次启用任一应用代理路由时 daemon 会自动启动；每个活跃的受支持应用（Claude、Codex、Gemini）各有一个 worker；当没有任何活跃代理路由时 daemon 会自动退出。Linux 安装器默认启用系统服务；服务器重启后，daemon 会根据数据库中仍启用的应用代理重新启动 worker 并恢复接管。手动安装时可运行 `sudo "$(command -v cc-switch)" daemon enable-autostart`；停用服务可运行 `sudo "$(command -v cc-switch)" daemon disable-autostart`。systemd、OpenRC 与 runit 服务均以安装服务时的目标用户运行。
 
 > **平台支持：** 由 daemon 托管的代理依赖 Unix 域 socket 的 supervisor，**仅在 macOS 和 Linux 上可用**。在 Windows 上，`proxy enable` / `proxy disable` 以及 `daemon` 子命令不可用，会报错 `managed sessions are only supported on unix`。Windows 上如需本地代理，请改用前台模式直接启动中转（不依赖 supervisor）：
 >

@@ -756,8 +756,21 @@ impl ProxyService {
     }
 
     pub async fn recover_takeovers_on_startup(&self) -> Result<(), String> {
+        self.recover_takeovers_on_startup_preserving(&[]).await
+    }
+
+    pub(crate) async fn recover_takeovers_on_startup_preserving(
+        &self,
+        preserve_desired: &[AppType],
+    ) -> Result<(), String> {
         let _guard = crate::services::state_coordination::acquire_restore_mutation_guard().await?;
         for app_type in [AppType::Claude, AppType::Codex, AppType::Gemini] {
+            // A daemon boot may fail to start a desired worker (for example,
+            // while a provider is temporarily invalid). Keep the persisted
+            // desired state and backup intact so the next boot can retry.
+            if preserve_desired.contains(&app_type) {
+                continue;
+            }
             if self.has_managed_worker_for_app(&app_type).await {
                 self.reconcile_takeover_for_live_managed_worker(&app_type)
                     .await?;
@@ -5651,6 +5664,31 @@ experimental_bearer_token = "PROXY_MANAGED"
             .expect("recover takeovers");
 
         assert_eq!(db.get_proxy_flags_sync("claude"), (false, false));
+    }
+
+    #[tokio::test]
+    #[serial]
+    async fn daemon_startup_preserves_enabled_takeover_for_retry_after_worker_failure() {
+        let temp_home = TempDir::new().expect("create temp home");
+        let _env = TestHomeEnvGuard::set(temp_home.path());
+        let db = Arc::new(Database::memory().expect("create database"));
+        seed_proxy_flags_raw(&db, "codex", true, false);
+        db.save_live_backup("codex", r#"{"config":"previous config"}"#)
+            .await
+            .expect("save live backup");
+        let service = ProxyService::new(db.clone());
+
+        service
+            .recover_takeovers_on_startup_preserving(&[AppType::Codex])
+            .await
+            .expect("recover other applications while preserving Codex");
+
+        assert_eq!(db.get_proxy_flags_sync("codex"), (true, false));
+        assert!(db
+            .get_live_backup("codex")
+            .await
+            .expect("load Codex backup")
+            .is_some());
     }
 
     #[tokio::test]
