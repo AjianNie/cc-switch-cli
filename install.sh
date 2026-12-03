@@ -102,12 +102,15 @@ linux_libc_mode() {
     auto|AUTO|"")
       printf 'auto'
       ;;
+    musl|MUSL)
+      printf 'musl'
+      ;;
     glibc|GLIBC|gnu|GNU)
       printf 'glibc'
       ;;
     *)
       err "Unsupported CC_SWITCH_LINUX_LIBC value: ${LINUX_LIBC}"
-      err "Use one of: auto, glibc"
+      err "Use one of: auto, musl, glibc"
       exit 1
       ;;
   esac
@@ -121,14 +124,20 @@ set_linux_asset() {
   case "${arch}" in
     x86_64|amd64)
       case "${mode}" in
-        auto|glibc)
+        auto|musl)
+          ASSET_NAME="cc-switch-cli-linux-x64-musl.tar.gz"
+          ;;
+        glibc)
           ASSET_NAME="cc-switch-cli-linux-x64.tar.gz"
           ;;
       esac
       ;;
     aarch64|arm64)
       case "${mode}" in
-        auto|glibc)
+        auto|musl)
+          ASSET_NAME="cc-switch-cli-linux-arm64-musl.tar.gz"
+          ;;
+        glibc)
           ASSET_NAME="cc-switch-cli-linux-arm64.tar.gz"
           ;;
       esac
@@ -141,7 +150,10 @@ set_linux_asset() {
   esac
 
   case "${mode}" in
-    auto|glibc)
+    auto|musl)
+      info "Using the published Linux musl package."
+      ;;
+    glibc)
       info "Using the published Linux GNU/glibc package."
       ;;
   esac

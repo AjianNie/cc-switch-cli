@@ -5,6 +5,11 @@ on:
     tags:
       - 'v*'
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Existing release tag to add Linux assets to
+        required: true
+        type: string
 
 permissions:
   contents: write
@@ -23,12 +28,24 @@ jobs:
           - arch: x64
             target: x86_64-unknown-linux-gnu
             use_cross: false
+            install_musl_tools: false
           - arch: arm64
             target: aarch64-unknown-linux-gnu
             use_cross: true
+            install_musl_tools: false
+          - arch: x64-musl
+            target: x86_64-unknown-linux-musl
+            use_cross: false
+            install_musl_tools: true
+          - arch: arm64-musl
+            target: aarch64-unknown-linux-musl
+            use_cross: true
+            install_musl_tools: false
     steps:
-      - name: Checkout
+      - name: Checkout release source
         uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.release_tag || github.ref }}
 
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@master
@@ -38,6 +55,10 @@ jobs:
 
       - name: Install Linux build dependencies
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends pkg-config libssl-dev
+
+      - name: Install musl linker
+        if: matrix.install_musl_tools
+        run: sudo apt-get install -y --no-install-recommends musl-tools
 
       - name: Install cross
         if: matrix.use_cross
@@ -84,9 +105,10 @@ jobs:
       - name: Create release
         uses: softprops/action-gh-release@v3.0.5
         with:
-          tag_name: ${{ github.ref_name }}
-          name: CC Switch CLI ${{ github.ref_name }}
-          body_path: docs/releases/${{ github.ref_name }}.md
+          tag_name: ${{ inputs.release_tag || github.ref_name }}
+          name: CC Switch CLI ${{ inputs.release_tag || github.ref_name }}
+          body_path: docs/releases/${{ inputs.release_tag || github.ref_name }}.md
+          overwrite_files: true
           generate_release_notes: false
           files: release-assets/*.tar.gz
         env:

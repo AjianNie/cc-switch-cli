@@ -16,14 +16,20 @@
 
 ## [Unreleased]
 
+- **Linux 发布包**：发布流程增加 x64、ARM64 的 musl 安装包，并支持为指定旧版本补发资产。
+- **Linux 安装器**：默认选择 musl 安装包，并支持显式选择 GNU/glibc 包。
+
 ## [5.11.6] - 2026-12-03
 
 ### 新功能与修复
 
+- **Linux 发布包**：Release 提供 x64 与 ARM64 的 GNU/glibc、musl 安装包。
 - **Linux daemon 开机自启**：安装器默认注册并启用 systemd、OpenRC 或 runit 服务，服务以实际安装用户运行；可用 `CC_SWITCH_AUTOSTART=0` 跳过，或使用 `daemon enable-autostart` / `daemon disable-autostart` 手动管理。
 - **重启后恢复代理模式**：daemon 冷启动时根据持久化的应用启用状态重新启动代理 worker 并恢复 live takeover，不再依赖重启前失效的进程标记；worker 暂时无法启动时保留期望状态和备份，供下次重试。
 
 ## [5.11.5] - 2026-12-01
+
+- **Linux 发布包**：为 v5.11.5 补充 x64 与 ARM64 的 GNU/glibc、musl 安装包。
 
 ### 修复
 
@@ -59,7 +65,3 @@
 - 移植桌面版仓库 `farion1231/cc-switch` PR [#9328](https://github.com/farion1231/cc-switch/pull/9328)，转发前规范化缺少 `call_id` 的原生 Responses 工具输出。
 - 受桌面版 issue [#5611](https://github.com/farion1231/cc-switch/issues/5611) 启发，本 fork 修复代理热切换时 Codex 上下文预算丢失的问题，保留 `model_context_window`、`model_auto_compact_token_limit` 和 `tool_output_token_limit`。
 - 修复来自上游的畸形 Codex Responses 工具事件处理。
-
-### 发布文件
-
-本版本 Release 提供两个 Linux GNU/glibc 安装包，分别面向 AMD64/x64（`x86_64`）和 ARM64（`aarch64`）。
