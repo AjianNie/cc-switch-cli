@@ -24,6 +24,7 @@ WebDAV 同步数据与上游项目兼容。
 
 
 **更新日志：** [CHANGELOG.md](CHANGELOG.md)
+**发布：** [release](https://github.com/AjianNie/cc-switch-cli/releases)
 
 ---
 
