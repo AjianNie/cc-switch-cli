@@ -23,6 +23,7 @@
 - **Linux daemon 开机自启**：安装器默认注册并启用 systemd、OpenRC 或 runit 服务，服务以实际安装用户运行；可用 `CC_SWITCH_AUTOSTART=0` 跳过，或使用 `daemon enable-autostart` / `daemon disable-autostart` 手动管理。
 - **重启后恢复代理模式**：daemon 冷启动时根据持久化的应用启用状态重新启动代理 worker 并恢复 live takeover，不再依赖重启前失效的进程标记；worker 暂时无法启动时保留期望状态和备份，供下次重试。
 
+## [5.11.5] - 2026-12-01
 
 ### 修复
 
