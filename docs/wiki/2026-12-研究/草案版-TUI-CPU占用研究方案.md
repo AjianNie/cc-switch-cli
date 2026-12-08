@@ -1,6 +1,6 @@
 # 草案版：TUI CPU 瞬时占用研究与治理方案
 
-> 状态：主要取证、局部修复和独立审查完成；CI 同等范围的库级测试 4,676 项通过、2 项忽略，格式检查通过。按用户明确要求，正在准备 v5.11.7 发布。本文保留现场 CPU 前后对比及完整用户态堆栈未确认的限制，不把相关性写成唯一根因。
+> 状态：主要取证、局部修复、独立审查及 v5.11.7 发布均已完成；库级测试 4,676 项通过、2 项忽略，格式检查通过。现场新版 CPU 前后对比仍待可控时段验证；本文不把线程相关性写成唯一函数根因。
 >
 > 日期：2026-12-08
 
@@ -84,5 +84,14 @@
 1. **已完成：**新单测、6 项相关费用回填测试、周期回填用例、4,676 项库级测试和 `cargo fmt --check`。
 2. **已完成：**两名独立只读审查者检查冻结范围，均无发现；最终 diff 检查无空白错误。
 3. **已完成：**研究记录和当前状态文档已更新；完整集成测试的既有编译阻断和现场 CPU 前后对比限制已记录。
-4. **发布状态：**版本文件、README、更新日志及 Release 正文已准备为 v5.11.7；个人 fork 的 CI 和 Release 工作流待本轮推送后确认。
+4. **发布状态：**版本文件、README、更新日志和 Release 正文已推送到个人 fork；tag `v5.11.7` 的 GitHub Release workflow 成功，四种 Linux 资产均上传。
 5. **后续现场验证：**在不打断用户当前会话的前提下，现有进程不加载修改。待新版二进制在可控时段运行后，以相同 TUI 页面、相近数据规模采样 60 秒和逐秒线程 CPU；此项是验证部署后的真实改善，不影响源代码中负缓存行为已由测试确认的结论。
+
+## 8. v5.11.7 发布记录
+
+- 发布提交：`1c77b39fd95f63d676ff9125a6c2e7fcf59bd576`（个人 fork `origin/main`）。
+- 版本 tag：`v5.11.7`，指向上述发布提交。
+- GitHub Actions：Release Linux binaries workflow run `48014705424` 成功。tag 推送未自动启动工作流；用户手动启用 Workflow 后，按 Release workflow 的 `workflow_dispatch` 输入 `release_tag=v5.11.7` 启动同一打包/发布流程。
+- Release 已于 2026-12-08 发布，包含 `cc-switch-cli-linux-x64.tar.gz`、`cc-switch-cli-linux-x64-musl.tar.gz`、`cc-switch-cli-linux-arm64.tar.gz`、`cc-switch-cli-linux-arm64-musl.tar.gz`。
+- 已清理 `src-tauri/target` 中 27.3 GiB 编译/测试缓存及本轮临时测试 HOME、桌面版只读克隆；根分区使用率由 93% 降至 54%。没有删除源文件或用户应用数据。
+- 本地库级测试在隔离 HOME、去除继承的 `NO_COLOR=1` 后 4,676 项通过、2 项忽略；`cargo fmt --check` 通过。通用 `cargo test --features test-hooks` 编译全部集成目标时仍遇到既有 `TestEnvGuard` 未导出问题，不是本次 release workflow 的校验路径。
