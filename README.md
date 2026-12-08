@@ -6,7 +6,7 @@
 
 **通过交互式 TUI 或脚本化 CLI，统一管理 Claude Code、Codex、Gemini、OpenCode、Hermes、OpenClaw 和 Pi。**
 
-[![Version](https://img.shields.io/badge/version-5.11.7-blue.svg)](https://github.com/AjianNie/cc-switch-cli/releases)
+[![Version](https://img.shields.io/badge/version-5.11.8-blue.svg)](https://github.com/AjianNie/cc-switch-cli/releases)
 [![Prebuilt binaries](https://img.shields.io/badge/prebuilt-Linux%20x64%20%7C%20ARM64-lightgrey.svg)](https://github.com/AjianNie/cc-switch-cli/releases)
 [![Built with Rust](https://img.shields.io/badge/built%20with-Rust-orange.svg)](https://www.rust-lang.org/)
 
@@ -110,7 +110,7 @@ curl -fsSL https://raw.githubusercontent.com/AjianNie/cc-switch-cli/main/install
 
 手动下载时，请从 [最新 Release](https://github.com/AjianNie/cc-switch-cli/releases/latest) 选择 `cc-switch-cli-linux-x64.tar.gz` 或 `cc-switch-cli-linux-arm64.tar.gz`。
 
-更新已有的源码版或手动安装版，可直接运行 `cc-switch update`。也可以重新执行上面的安装命令，或运行 `bash <(curl -fsSL https://raw.githubusercontent.com/AjianNie/cc-switch-cli/main/install.sh) v5.11.7` 安装指定版本。Homebrew 管理的安装应使用 `brew upgrade cc-switch`。
+更新已有的源码版或手动安装版，可直接运行 `cc-switch update`。也可以重新执行上面的安装命令，或运行 `bash <(curl -fsSL https://raw.githubusercontent.com/AjianNie/cc-switch-cli/main/install.sh) v5.11.8` 安装指定版本。Homebrew 管理的安装应使用 `brew upgrade cc-switch`。
 
 macOS 和 Windows 当前没有预编译 Release 包，请从源码构建。
 

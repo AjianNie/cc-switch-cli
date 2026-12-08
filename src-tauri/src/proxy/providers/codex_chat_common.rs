@@ -24,6 +24,12 @@ pub(crate) fn extract_reasoning_field_text(value: &Value) -> Option<String> {
         }
     }
 
+    if let Some(text) = value.get("reasoning_text").and_then(|v| v.as_str()) {
+        if !text.is_empty() {
+            return Some(text.to_string());
+        }
+    }
+
     if let Some(details) = value.get("reasoning_details") {
         if let Some(text) = extract_reasoning_details_text(details) {
             return Some(text);

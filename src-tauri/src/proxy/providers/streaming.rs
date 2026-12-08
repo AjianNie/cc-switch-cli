@@ -5,7 +5,7 @@ use serde_json::json;
 use std::collections::{HashMap, HashSet};
 
 use crate::proxy::response::StreamCompletion;
-use crate::proxy::sse::{append_utf8_safe, strip_sse_field, take_sse_block};
+use crate::proxy::sse::{strip_sse_field, SseBuffer};
 
 #[derive(Debug, Deserialize)]
 struct OpenAIStreamChunk {
@@ -94,8 +94,7 @@ pub fn create_anthropic_sse_stream(
     stream_completion: StreamCompletion,
 ) -> impl Stream<Item = Result<Bytes, std::io::Error>> + Send {
     async_stream::stream! {
-        let mut buffer = String::new();
-        let mut utf8_remainder: Vec<u8> = Vec::new();
+        let mut buffer = SseBuffer::new();
         let mut message_id = None;
         let mut current_model = None;
         let mut next_content_index: u32 = 0;
@@ -119,9 +118,9 @@ pub fn create_anthropic_sse_stream(
                 Ok(bytes) => {
                     // CRLF-delimited SSE and multibyte UTF-8 split across chunks must be
                     // handled, matching the sibling streaming converters (#323).
-                    append_utf8_safe(&mut buffer, &mut utf8_remainder, &bytes);
+                    buffer.push_bytes(&bytes);
 
-                    while let Some(line) = take_sse_block(&mut buffer) {
+                    while let Some(line) = buffer.next_block() {
                         if line.trim().is_empty() {
                             continue;
                         }

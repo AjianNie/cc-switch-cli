@@ -3978,6 +3978,24 @@ mod tests {
         let yesterday = today.checked_sub_days(Days::new(1)).expect("yesterday");
         let archived_day = today.checked_sub_days(Days::new(10)).expect("archived day");
 
+        let yesterday_noon = Local
+            .from_local_datetime(
+                &yesterday
+                    .and_hms_opt(12, 0, 0)
+                    .expect("noon is a valid time of day"),
+            )
+            .earliest()
+            .expect("yesterday noon exists in the local timezone")
+            .timestamp();
+        assert_eq!(
+            Local
+                .timestamp_opt(yesterday_noon, 0)
+                .single()
+                .expect("yesterday noon timestamp is valid")
+                .date_naive(),
+            yesterday
+        );
+
         // Detail rows for the retained days.
         insert_usage_log_with_source(
             &conn,
@@ -4006,7 +4024,7 @@ mod tests {
             "log-yesterday",
             "claude",
             "claude-opus",
-            now - 26 * 60 * 60,
+            yesterday_noon,
             7,
             3,
             "0.02",

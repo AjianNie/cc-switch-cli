@@ -67,15 +67,88 @@ impl SkillsBackup {
     }
 
     pub fn restore(self) -> Result<(), AppError> {
-        if self.ssot_dir.exists() {
-            fs::remove_dir_all(&self.ssot_dir).map_err(|e| AppError::io(&self.ssot_dir, e))?;
-        }
-        if self.backup_path.exists() {
-            create_managed_config_dir_all(&self.ssot_dir)?;
-            copy_dir_recursive(&self.backup_path, &self.ssot_dir)?;
-        }
-        Ok(())
+        self.restore_with(|backup_path, ssot_dir| {
+            if ssot_dir.exists() {
+                fs::remove_dir_all(ssot_dir).map_err(|e| AppError::io(ssot_dir, e))?;
+            }
+            if backup_path.exists() {
+                create_managed_config_dir_all(ssot_dir)?;
+                copy_dir_recursive(backup_path, ssot_dir)?;
+            }
+            Ok(())
+        })
     }
+
+    fn restore_with(
+        self,
+        restore_fn: impl FnOnce(&Path, &Path) -> Result<(), AppError>,
+    ) -> Result<(), AppError> {
+        let SkillsBackup {
+            _tmp,
+            backup_path,
+            ssot_dir,
+        } = self;
+        match restore_fn(&backup_path, &ssot_dir) {
+            Ok(()) => Ok(()),
+            Err(err) if backup_path.exists() => {
+                let _ = _tmp.keep();
+                Err(localized(
+                    "webdav.sync.skills_restore_failed_backup_kept",
+                    format!(
+                        "恢复本地 Skills 失败: {err}；原始快照已保留在: {}",
+                        backup_path.display()
+                    ),
+                    format!(
+                        "Failed to restore local Skills: {err}; pre-import snapshot preserved at: {}",
+                        backup_path.display()
+                    ),
+                ))
+            }
+            Err(err) => Err(err),
+        }
+    }
+}
+
+fn is_link(path: &Path) -> bool {
+    fs::symlink_metadata(path)
+        .map(|metadata| metadata.file_type().is_symlink())
+        .unwrap_or(false)
+}
+
+#[cfg(any(unix, test))]
+fn sanitize_regular_file_unix_mode(raw_mode: u32) -> u32 {
+    // Never restore group/world write access from an untrusted archive. Keep
+    // ordinary read access, make files owner-writable, and preserve safe execute
+    // bits while ensuring an executable remains runnable by its owner.
+    let perms = (raw_mode & 0o777) & !0o022;
+    if perms & 0o111 != 0 {
+        (perms | 0o700) & 0o755
+    } else if perms == 0 {
+        0o644
+    } else {
+        (perms | 0o600) & 0o644
+    }
+}
+
+#[cfg(unix)]
+fn regular_file_zip_options(
+    path: &Path,
+    options: SimpleFileOptions,
+) -> Result<SimpleFileOptions, AppError> {
+    use std::os::unix::fs::PermissionsExt;
+    let raw_mode = fs::metadata(path)
+        .map_err(|e| AppError::io(path, e))?
+        .permissions()
+        .mode();
+    Ok(options.unix_permissions(sanitize_regular_file_unix_mode(raw_mode)))
+}
+
+#[cfg(not(unix))]
+fn regular_file_zip_options(
+    _path: &Path,
+    options: SimpleFileOptions,
+) -> Result<SimpleFileOptions, AppError> {
+    Ok(options)
 }
 
 fn unified_storage_enabled() -> bool {
@@ -202,6 +275,13 @@ pub fn zip_dir_recursive(
                 );
                 continue;
             }
+            Err(error) if is_link(&path) => {
+                log::warn!(
+                    "[WebDAV] Skipping unresolvable link in skills: {}: {error}",
+                    path.display()
+                );
+                continue;
+            }
             Err(_) => path.clone(),
         };
 
@@ -238,7 +318,8 @@ pub fn zip_dir_recursive(
                 })?;
             zip_dir_recursive(root, &real_path, writer, options, visited)?;
         } else {
-            writer.start_file(&rel_str, options).map_err(|e| {
+            let file_options = regular_file_zip_options(&real_path, options)?;
+            writer.start_file(&rel_str, file_options).map_err(|e| {
                 localized(
                     "webdav.sync.zip_start_file_failed",
                     format!("写入 ZIP 文件头失败: {e}"),
@@ -323,6 +404,26 @@ pub fn restore_skills_zip(raw: &[u8]) -> Result<(), AppError> {
         if let Some(parent) = out_path.parent() {
             fs::create_dir_all(parent).map_err(|e| AppError::io(parent, e))?;
         }
+        #[cfg(unix)]
+        let mut out = {
+            use std::os::unix::fs::OpenOptionsExt;
+            let restored_mode = if entry.is_symlink() {
+                0o644
+            } else {
+                entry
+                    .unix_mode()
+                    .map(sanitize_regular_file_unix_mode)
+                    .unwrap_or(0o644)
+            };
+            fs::OpenOptions::new()
+                .write(true)
+                .create(true)
+                .truncate(true)
+                .mode(restored_mode)
+                .open(&out_path)
+                .map_err(|e| AppError::io(&out_path, e))?
+        };
+        #[cfg(not(unix))]
         let mut out = fs::File::create(&out_path).map_err(|e| AppError::io(&out_path, e))?;
         let _written = copy_entry_with_total_limit(
             &mut entry,
@@ -337,37 +438,105 @@ pub fn restore_skills_zip(raw: &[u8]) -> Result<(), AppError> {
     ensure_unified_ssot_is_fully_managed(&ssot)?;
     let bak = ssot.with_extension("bak");
 
-    if unified_storage_enabled() && bak.exists() {
+    replace_skills_directory(&ssot, &bak, |destination| {
+        create_managed_config_dir_all(destination)?;
+        copy_dir_recursive(&extracted, destination)
+    })
+}
+
+fn replace_skills_directory(
+    ssot: &Path,
+    backup: &Path,
+    install: impl FnOnce(&Path) -> Result<(), AppError>,
+) -> Result<(), AppError> {
+    replace_skills_directory_with(
+        ssot,
+        backup,
+        install,
+        unified_storage_enabled(),
+        |from: &Path, to: &Path| fs::rename(from, to),
+    )
+}
+
+fn replace_skills_directory_with(
+    ssot: &Path,
+    backup: &Path,
+    install: impl FnOnce(&Path) -> Result<(), AppError>,
+    reject_existing_backup: bool,
+    mut rename: impl FnMut(&Path, &Path) -> std::io::Result<()>,
+) -> Result<(), AppError> {
+    if backup.exists() && reject_existing_backup {
         return Err(AppError::localized(
             "sync.unified_skills_backup_collision",
-            format!("Unified 技能恢复不会覆盖已有备份目录：{}", bak.display()),
+            format!("技能恢复不会覆盖已有备份目录：{}", backup.display()),
             format!(
-                "Unified Skill restore will not replace the existing backup directory: {}",
-                bak.display()
+                "Skill restore will not replace the existing backup directory: {}",
+                backup.display()
             ),
         ));
     }
-
-    // 原子替换：先 rename 到 .bak，再 copy，失败则回滚
-    if ssot.exists() {
-        if bak.exists() {
-            let _ = fs::remove_dir_all(&bak);
-        }
-        fs::rename(&ssot, &bak).map_err(|e| AppError::io(&ssot, e))?;
+    if backup.exists() {
+        fs::remove_dir_all(backup).map_err(|e| AppError::io(backup, e))?;
     }
 
-    if let Err(e) =
-        create_managed_config_dir_all(&ssot).and_then(|_| copy_dir_recursive(&extracted, &ssot))
-    {
-        if bak.exists() {
-            let _ = fs::remove_dir_all(&ssot);
-            let _ = fs::rename(&bak, &ssot);
-        }
-        return Err(e);
+    let had_original = ssot.exists();
+    if had_original {
+        rename(ssot, backup).map_err(|e| AppError::io(ssot, e))?;
     }
 
-    let _ = fs::remove_dir_all(&bak);
+    if let Err(install_error) = install(ssot) {
+        if ssot.exists() {
+            if let Err(cleanup_error) = fs::remove_dir_all(ssot) {
+                return Err(restore_rollback_error(
+                    install_error,
+                    cleanup_error,
+                    backup,
+                    had_original,
+                ));
+            }
+        }
+        if had_original {
+            if let Err(rollback_error) = rename(backup, ssot) {
+                return Err(restore_rollback_error(
+                    install_error,
+                    rollback_error,
+                    backup,
+                    true,
+                ));
+            }
+        }
+        return Err(install_error);
+    }
+
+    if had_original {
+        if let Err(error) = fs::remove_dir_all(backup) {
+            log::warn!(
+                "[WebDAV] Skills restored but pre-import backup could not be removed at {}: {error}",
+                backup.display()
+            );
+        }
+    }
     Ok(())
+}
+
+fn restore_rollback_error(
+    install_error: AppError,
+    rollback_error: std::io::Error,
+    backup: &Path,
+    has_backup: bool,
+) -> AppError {
+    let backup_note = if has_backup {
+        format!("；原始备份仍保留在: {}", backup.display())
+    } else {
+        String::new()
+    };
+    localized(
+        "webdav.sync.skills_zip_restore_rollback_failed",
+        format!("安装恢复内容失败: {install_error}；回滚失败: {rollback_error}{backup_note}"),
+        format!(
+            "Failed to install restored Skills: {install_error}; rollback failed: {rollback_error}{backup_note}"
+        ),
+    )
 }
 
 /// 带总量限制的流式复制，在写入前检查大小是否超限。
@@ -435,6 +604,16 @@ fn copy_dir_recursive_inner(
         let entry = entry.map_err(|e| AppError::io(src, e))?;
         let path = entry.path();
         let dest_path = dest.join(entry.file_name());
+        if is_link(&path) && fs::canonicalize(&path).is_err() {
+            return Err(localized(
+                "webdav.sync.skills_backup_unresolvable_link",
+                format!("无法创建 Skills 回滚快照，符号链接无法解析: {}", path.display()),
+                format!(
+                    "Cannot create Skills rollback snapshot because a symbolic link cannot be resolved: {}",
+                    path.display()
+                ),
+            ));
+        }
         if path.is_dir() {
             copy_dir_recursive_inner(&path, &dest_path, visited)?;
         } else {
@@ -653,6 +832,204 @@ mod tests {
             fs::read_to_string(sibling_backup.join("keep.txt"))
                 .expect("read preserved sibling backup"),
             "external"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn sanitize_regular_file_unix_mode_strips_special_bits_and_preserves_exec() {
+        assert_eq!(sanitize_regular_file_unix_mode(0), 0o644);
+        assert_eq!(sanitize_regular_file_unix_mode(0o100000), 0o644);
+        assert_eq!(sanitize_regular_file_unix_mode(0o100644), 0o644);
+        assert_eq!(sanitize_regular_file_unix_mode(0o100444), 0o644);
+        assert_eq!(sanitize_regular_file_unix_mode(0o100755), 0o755);
+        assert_eq!(sanitize_regular_file_unix_mode(0o100750), 0o750);
+        assert_eq!(sanitize_regular_file_unix_mode(0o100111), 0o711);
+        assert_eq!(sanitize_regular_file_unix_mode(0o100666), 0o644);
+        assert_eq!(sanitize_regular_file_unix_mode(0o100777), 0o755);
+        assert_eq!(sanitize_regular_file_unix_mode(0o104755), 0o755);
+        assert_eq!(sanitize_regular_file_unix_mode(0o106755), 0o755);
+        assert_eq!(sanitize_regular_file_unix_mode(0o101755), 0o755);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn zip_skips_dangling_links_but_rollback_snapshot_copy_fails_safely() {
+        use std::os::unix::fs::symlink;
+
+        let temp = tempdir().unwrap();
+        let source = temp.path().join("skills");
+        let skill = source.join("example");
+        fs::create_dir_all(&skill).unwrap();
+        fs::write(skill.join("SKILL.md"), "kept").unwrap();
+        symlink("../missing-skill", source.join("broken")).unwrap();
+        symlink("missing.md", skill.join("gone.md")).unwrap();
+
+        let archive = zip_test_dir(&source, &temp.path().join("skills.zip"));
+        assert_eq!(archive.len(), 2, "dangling links should not be archived");
+
+        let backup = temp.path().join("backup");
+        let error = copy_dir_recursive(&source, &backup)
+            .expect_err("rollback snapshot must not silently omit dangling links");
+        assert!(
+            error
+                .to_string()
+                .contains("symbolic link cannot be resolved"),
+            "unexpected snapshot error: {error}"
+        );
+        assert!(
+            fs::symlink_metadata(source.join("broken")).is_ok()
+                && fs::symlink_metadata(skill.join("gone.md")).is_ok(),
+            "the source tree remains untouched"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn zip_preserves_safe_unix_executable_mode() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let temp = tempdir().unwrap();
+        let source = temp.path().join("skills");
+        fs::create_dir_all(&source).unwrap();
+        let script = source.join("run.sh");
+        fs::write(&script, "#!/bin/sh\nexit 0\n").unwrap();
+        fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+
+        let mut archive = zip_test_dir(&source, &temp.path().join("exec.zip"));
+        let entry = archive.by_name("run.sh").unwrap();
+        let mode = entry.unix_mode().expect("unix mode stored in ZIP");
+        assert_eq!(sanitize_regular_file_unix_mode(mode), 0o755);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    #[serial_test::serial(home_settings)]
+    fn restoring_untrusted_zip_modes_does_not_grant_group_or_world_write() {
+        use std::io::Write;
+        use std::os::unix::fs::PermissionsExt;
+
+        let temp = tempdir().expect("create isolated home");
+        let _env = crate::test_support::TestEnvGuard::isolated(temp.path());
+
+        let mut zip_writer = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        for (name, mode) in [("non-executable.txt", 0o100666), ("run.sh", 0o100777)] {
+            let options = SimpleFileOptions::default().unix_permissions(mode);
+            zip_writer.start_file(name, options).expect("add zip entry");
+            zip_writer.write_all(b"content").expect("write zip entry");
+        }
+        let bytes = zip_writer.finish().expect("finish zip").into_inner();
+
+        restore_skills_zip(&bytes).expect("restore sanitized archive");
+        let ssot = SkillService::get_ssot_dir().expect("resolve isolated Skills directory");
+        for (name, must_be_executable) in [("non-executable.txt", false), ("run.sh", true)] {
+            let path = ssot.join(name);
+            let mode = fs::metadata(&path)
+                .expect("restored file exists")
+                .permissions()
+                .mode()
+                & 0o777;
+            assert_eq!(mode & 0o022, 0, "unsafe write bits on {name}: {mode:o}");
+            assert_eq!(mode & 0o600, 0o600, "owner access on {name}: {mode:o}");
+            if must_be_executable {
+                assert_eq!(mode & 0o100, 0o100, "owner execute on {name}: {mode:o}");
+            } else {
+                assert_eq!(
+                    mode & 0o111,
+                    0,
+                    "unexpected execute bit on {name}: {mode:o}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn failed_skills_restore_keeps_original_snapshot() {
+        let temp = tempdir().unwrap();
+        let backup_root = tempdir().unwrap();
+        let backup_path = backup_root.path().join("skills-backup");
+        fs::create_dir_all(&backup_path).unwrap();
+        fs::write(backup_path.join("SKILL.md"), "original").unwrap();
+
+        let backup = SkillsBackup {
+            _tmp: backup_root,
+            backup_path: backup_path.clone(),
+            ssot_dir: temp.path().join("ssot"),
+        };
+        let error = backup
+            .restore_with(|_, _| Err(AppError::Message("injected restore error".into())))
+            .expect_err("restore failure expected");
+        assert!(error.to_string().contains("pre-import snapshot"));
+        assert!(backup_path.exists(), "temporary snapshot must be retained");
+        assert_eq!(
+            fs::read_to_string(backup_path.join("SKILL.md")).unwrap(),
+            "original"
+        );
+        let _ = fs::remove_dir_all(backup_path.parent().unwrap());
+    }
+
+    #[test]
+    fn failed_skills_install_restores_original_directory() {
+        let temp = tempdir().unwrap();
+        let ssot = temp.path().join("ssot");
+        let backup = ssot.with_extension("bak");
+        fs::create_dir_all(&ssot).unwrap();
+        fs::write(ssot.join("original.txt"), "original").unwrap();
+
+        let error = replace_skills_directory(&ssot, &backup, |_| {
+            Err(AppError::Message("injected installation failure".into()))
+        })
+        .expect_err("installation failure expected");
+        assert!(error.to_string().contains("injected installation failure"));
+        assert!(
+            ssot.join("original.txt").exists(),
+            "original tree was restored"
+        );
+        assert!(
+            !backup.exists(),
+            "restored backup should no longer be left aside"
+        );
+    }
+
+    #[test]
+    fn failed_skills_rollback_reports_and_keeps_backup() {
+        use std::io;
+
+        let temp = tempdir().unwrap();
+        let ssot = temp.path().join("ssot");
+        let backup = ssot.with_extension("bak");
+        fs::create_dir_all(&ssot).unwrap();
+        fs::write(ssot.join("original.txt"), "original").unwrap();
+        let mut rename_calls = 0;
+
+        let error = replace_skills_directory_with(
+            &ssot,
+            &backup,
+            |_| Err(AppError::Message("injected installation failure".into())),
+            false,
+            |from, to| {
+                rename_calls += 1;
+                if rename_calls == 2 {
+                    Err(io::Error::new(
+                        io::ErrorKind::PermissionDenied,
+                        "injected rollback failure",
+                    ))
+                } else {
+                    fs::rename(from, to)
+                }
+            },
+        )
+        .expect_err("rollback failure expected");
+        let message = error.to_string();
+        assert!(
+            message.contains("injected installation failure"),
+            "{message}"
+        );
+        assert!(message.contains("injected rollback failure"), "{message}");
+        assert!(message.contains(&backup.display().to_string()), "{message}");
+        assert!(
+            backup.join("original.txt").exists(),
+            "original snapshot must be retained"
         );
     }
 

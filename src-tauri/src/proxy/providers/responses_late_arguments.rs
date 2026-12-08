@@ -30,7 +30,7 @@ use bytes::Bytes;
 use futures::stream::{Stream, StreamExt};
 use serde_json::{Map, Value};
 
-use crate::proxy::sse::{append_utf8_safe, strip_sse_field, take_sse_block};
+use crate::proxy::sse::{strip_sse_field, SseBuffer};
 
 const MAX_PENDING_SSE_BYTES: usize = 64 * 1024 * 1024;
 const MAX_REPAIR_STATE_BYTES: usize = 64 * 1024 * 1024;
@@ -403,8 +403,7 @@ where
     E: std::error::Error + Send + 'static,
 {
     async_stream::stream! {
-        let mut sse = String::new();
-        let mut utf8_remainder = Vec::new();
+        let mut sse = SseBuffer::new();
         let mut repair = Repair::default();
 
         tokio::pin!(stream);
@@ -412,8 +411,8 @@ where
         while let Some(chunk) = stream.next().await {
             match chunk {
                 Ok(bytes) => {
-                    append_utf8_safe(&mut sse, &mut utf8_remainder, &bytes);
-                    while let Some(block) = take_sse_block(&mut sse) {
+                    sse.push_bytes(&bytes);
+                    while let Some(block) = sse.next_block() {
                         if block.trim().is_empty() {
                             continue;
                         }
@@ -436,7 +435,7 @@ where
                             yield Ok(out);
                         }
                     }
-                    if sse.len().saturating_add(utf8_remainder.len()) > MAX_PENDING_SSE_BYTES {
+                    if sse.pending_len().saturating_add(sse.utf8_remainder_len()) > MAX_PENDING_SSE_BYTES {
                         yield Err(std::io::Error::new(
                             std::io::ErrorKind::InvalidData,
                             "Upstream SSE event exceeded the 64 MiB limit",
@@ -454,12 +453,10 @@ where
             }
         }
 
-        if !utf8_remainder.is_empty() {
-            sse.push_str(&String::from_utf8_lossy(&utf8_remainder));
-        }
-        let tail = sse;
+        let remainder_len = sse.utf8_remainder_len();
+        let tail = sse.finish_pending();
         if !tail.trim().is_empty() {
-            if tail.len().saturating_add(utf8_remainder.len()) > MAX_PENDING_SSE_BYTES {
+            if tail.len().saturating_add(remainder_len) > MAX_PENDING_SSE_BYTES {
                 yield Err(std::io::Error::new(
                     std::io::ErrorKind::InvalidData,
                     "Upstream SSE event exceeded the 64 MiB limit",

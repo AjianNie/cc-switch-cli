@@ -1930,10 +1930,12 @@ fn clean_model_id_for_pricing(model_id: &str) -> String {
 
     const ONE_M_CONTEXT_MARKER: &str = "[1m]";
 
-    normalized
-        .trim_end_matches(ONE_M_CONTEXT_MARKER)
-        .trim()
-        .to_string()
+    let mut cleaned = normalized;
+    while cleaned.ends_with(ONE_M_CONTEXT_MARKER) {
+        cleaned.truncate(cleaned.len() - ONE_M_CONTEXT_MARKER.len());
+        cleaned = cleaned.trim_end().to_string();
+    }
+    cleaned.trim().to_string()
 }
 
 fn push_unique_candidate(candidates: &mut Vec<String>, candidate: String) -> bool {
@@ -3517,6 +3519,26 @@ mod tests {
         );
 
         Ok(())
+    }
+
+    #[test]
+    fn model_id_pricing_cleanup_removes_repeated_one_m_markers() {
+        assert_eq!(
+            clean_model_id_for_pricing("  Claude-Opus-4-1 [1m] [1m]  "),
+            "claude-opus-4-1"
+        );
+        assert_eq!(
+            clean_model_id_for_pricing("claude-opus-4-1 [1m]"),
+            "claude-opus-4-1"
+        );
+        assert_eq!(
+            clean_model_id_for_pricing("claude-opus-4-1-beta"),
+            "claude-opus-4-1-beta"
+        );
+        assert_eq!(
+            clean_model_id_for_pricing("claude-opus-4-1 [1m]-beta"),
+            "claude-opus-4-1 [1m]-beta"
+        );
     }
 
     #[test]

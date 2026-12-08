@@ -10,7 +10,7 @@ use super::transform_gemini::{
 };
 use crate::proxy::{
     response::StreamCompletion,
-    sse::{append_utf8_safe, strip_sse_field, take_sse_block},
+    sse::{strip_sse_field, SseBuffer},
 };
 use bytes::Bytes;
 use futures::stream::{Stream, StreamExt};
@@ -246,8 +246,7 @@ pub fn create_anthropic_sse_stream_from_gemini<E: std::error::Error + Send + 'st
     tool_schema_hints: Option<AnthropicToolSchemaHints>,
 ) -> impl Stream<Item = Result<Bytes, std::io::Error>> + Send {
     async_stream::stream! {
-        let mut buffer = String::new();
-        let mut utf8_remainder = Vec::new();
+        let mut buffer = SseBuffer::new();
         let mut message_id: Option<String> = None;
         let mut current_model: Option<String> = None;
         let mut has_sent_message_start = false;
@@ -265,9 +264,9 @@ pub fn create_anthropic_sse_stream_from_gemini<E: std::error::Error + Send + 'st
         while let Some(chunk) = stream.next().await {
             match chunk {
                 Ok(bytes) => {
-                    append_utf8_safe(&mut buffer, &mut utf8_remainder, &bytes);
+                    buffer.push_bytes(&bytes);
 
-                    while let Some(block) = take_sse_block(&mut buffer) {
+                    while let Some(block) = buffer.next_block() {
                         if block.trim().is_empty() {
                             continue;
                         }

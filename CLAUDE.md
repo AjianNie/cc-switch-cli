@@ -27,6 +27,10 @@ cargo test --features test-hooks           # Run tests with the test-hooks featu
 
 The repository pins Rust through `src-tauri/rust-toolchain.toml` to Rust 1.91.1 with `rustfmt` and `clippy`. CI currently runs `cargo fmt --check` for changes under `src-tauri/**`.
 
+## Shared agent references
+
+- Cross-agent repository knowledge (including upstream CLI PR/Release decisions and exact adoption timestamps) lives in `agent-knowledge/`; read the ledger before re-evaluating upstream changes. Keep research notes there when they are intended for reuse across coding agents, rather than moving existing project documentation wholesale.
+
 ## Project overview
 
 CC-Switch CLI is a Rust command-line management tool for Claude Code, Codex, Gemini, OpenCode, Hermes, and OpenClaw. It manages provider configurations, MCP servers, prompts, skills, WebDAV sync, local proxy routes, failover, daemon/start flows, deep-link imports, workspace memory files, and environment checks.

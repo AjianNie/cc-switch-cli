@@ -14,11 +14,29 @@
 - **Fork 内置更新仓库 — 已修复到 v5.11.5 重发版**：Cargo 包元数据原指向 `SaladDay/cc-switch-cli`，导致 `cc-switch update` 会检查原 CLI 仓库。已将仓库元数据改为 `AjianNie/cc-switch-cli`，并在安装说明中列出内置更新命令及指定版本用法。
 - **GitHub Actions Node.js 20 弃用告警 — 已修复到 v5.11.5 重发版**：将 checkout、artifact upload/download 与 GitHub Release actions 更新至使用 Node.js 24 的官方版本。
 - **TUI 用量补算 CPU — 已在 v5.11.7 修复**：本机当前数据库确认存在大量模型缺价记录；周期性历史费用补算原先会对相同缺价模型重复查询。本 fork 改为在单次补算内缓存未命中，下一轮仍重新查价以识别新增价格。桌面版通用定价读取缓存虽保存负结果，其批量历史补算仍有同类缺口；本次修复仅针对 CLI 批量补算。现场前后 CPU 差值需新版进程运行后验证。
+- **CLI PR [#606](https://github.com/SaladDay/cc-switch-cli/pull/606) — 已选择性采纳到 v5.11.8**：模型价格匹配现在会清除由空白分隔的重复 `[1m]` 后缀，避免规范化不稳定。只移植生产修复和聚焦回归测试，未引入上游完整属性测试设施。
+- **CLI PR [#611](https://github.com/SaladDay/cc-switch-cli/pull/611) — 已采纳到 v5.11.8**：使用量图表测试改用明确的本地目标日期样本，不再依赖固定减去 26 小时来代表“昨天”；不改变产品统计逻辑。
+- **CLI PR [#603](https://github.com/SaladDay/cc-switch-cli/pull/603) — 已选择性采纳 SSE 性能部分到 v5.11.8**：活动代理流使用游标扫描和摊销压缩，减少重复扫描与搬移剩余数据。未移植上游独立的定价缓存及国际化改动；局部基准不代表端到端或现场 CPU 测量。
+- **CLI PR [#608](https://github.com/SaladDay/cc-switch-cli/pull/608) — 已选择性采纳到 v5.11.8**：改进 WebDAV/S3 传输停滞处理、有限 PUT 重试、同源重定向和错误诊断；修复技能恢复备份保留与 ZIP 权限处理；支持 Copilot `reasoning_text` 转换。未移植该 PR 的全部宽范围变更。上传请求体流耗尽仅代表客户端 HTTP 流边界，不是远端持久化确认；S3 跨源重定向会被拒绝。
+- **CLI PR [#594](https://github.com/SaladDay/cc-switch-cli/pull/594) / [#602](https://github.com/SaladDay/cc-switch-cli/pull/602) — 已评估，未升级数据库**：跨 CLI/桌面同步存在兼容价值，但 schema 28–31 会形成旧版不能直接读取的升级边界。v5.11.8 继续使用 schema 27，待跨版本迁移与回退验收具备后再评估。
+- **本地构建缓存占用**：开发与测试配置关闭调试符号和增量编译，降低 `target/` 长期累积的空间；release profile 与发布二进制不变。代价是本地调试符号减少、干净重编译可能更慢。
 
 ## [Unreleased]
 
-- **Linux 发布包**：发布流程增加 x64、ARM64 的 musl 安装包，并支持为指定旧版本补发资产。
-- **Linux 安装器**：默认选择 musl 安装包，并支持显式选择 GNU/glibc 包。
+## [5.11.8] - 2026-12-09
+
+### 修复与性能
+
+- **上游 CLI PR #606**：修复重复 `[1m]` 后缀导致模型价格匹配名称规范化不稳定的问题。
+- **上游 CLI PR #611**：固定使用量图表测试日期样本，避免午夜/时区附近把“昨天”算到前一天；不改运行时统计逻辑。
+- **上游 CLI PR #603（选择性移植）**：优化活动 SSE 代理流缓冲处理，减少多事件和分块响应中的重复扫描与剩余内容搬移；不包含上游定价缓存和国际化状态改动。
+- **上游 CLI PR #608（选择性移植）**：改进 WebDAV/S3 同步传输的停滞超时、有限重试、同源 PUT 重定向和错误诊断；修复 Skills 恢复失败时备份保留、ZIP 安装回滚报告及 Unix ZIP 文件权限清洗；补充 Copilot `reasoning_text` 推理文本转换。
+
+### 构建与维护
+
+- **Rust 开发/测试缓存**：开发与测试 profile 关闭调试符号和增量编译，减少本地构建目录空间；release profile 未变。代价是调试信息减少，干净构建可能更慢。
+- **数据库兼容范围**：经评估暂不采纳上游 CLI PR #594/#602 的 schema 28–31 迁移，继续保持 schema 27，避免当前发布直接造成旧版本不可读的数据库升级。
+- **Linux 发布包**：提供 x64、ARM64 的 GNU/glibc 和 musl 安装包；安装器默认选择 musl，可设置 `CC_SWITCH_LINUX_LIBC=glibc` 选择 GNU/glibc 包。
 
 ## [5.11.7] - 2026-12-08
 

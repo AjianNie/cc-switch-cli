@@ -4,9 +4,13 @@
 //! either transport receives the same validation and restore guarantees.
 
 use std::collections::BTreeMap;
+use std::error::Error as _;
 use std::future::Future;
-use std::sync::OnceLock;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, OnceLock};
+use std::time::Duration;
 
+use bytes::Bytes;
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -28,6 +32,190 @@ pub(crate) const REMOTE_SKILLS_ZIP: &str = "skills.zip";
 pub(crate) const REMOTE_MANIFEST: &str = "manifest.json";
 pub(crate) const MAX_MANIFEST_BYTES: usize = 1024 * 1024;
 pub(crate) const MAX_SYNC_ARTIFACT_BYTES: u64 = 512 * 1024 * 1024;
+
+// ─── Transfer timeouts ──────────────────────────────────────
+
+/// Floor of the overall timeout for large transfers (`db.sql`, `skills.zip`).
+const TRANSFER_BASE_TIMEOUT_SECS: u64 = 300;
+/// Slowest throughput the overall timeout still accommodates (16 KiB/s).
+const TRANSFER_MIN_BYTES_PER_SEC: u64 = 16 * 1024;
+/// A transfer making no progress for this long (headers or between body chunks) stalls.
+pub(crate) const TRANSFER_IDLE_TIMEOUT: Duration = Duration::from_secs(120);
+const UPLOAD_STREAM_CHUNK_BYTES: usize = 64 * 1024;
+
+/// Overall timeout for transferring up to `len` bytes.
+pub(crate) fn transfer_timeout(len: u64) -> Duration {
+    Duration::from_secs(TRANSFER_BASE_TIMEOUT_SECS.saturating_add(len / TRANSFER_MIN_BYTES_PER_SEC))
+}
+
+#[derive(Debug)]
+pub(crate) enum UploadError {
+    Transport(reqwest::Error),
+    BodyStalled,
+    ResponseStalled,
+    EarlyResponse,
+}
+
+/// Send a streamed upload with an idle deadline while the HTTP client drains
+/// the request-body stream, then a separate deadline for response headers. The
+/// request's existing timeout remains an overall size-scaled safety limit.
+/// Reaching stream EOF is a client-side boundary only; it does not prove remote
+/// receipt, acknowledgment, or persistence.
+pub(crate) async fn send_upload(
+    request: reqwest::RequestBuilder,
+    bytes: Bytes,
+    idle_timeout: Duration,
+    response_timeout: Duration,
+) -> Result<reqwest::Response, UploadError> {
+    let (body_tx, body_rx) = tokio::sync::mpsc::channel::<Result<(Bytes, bool), std::io::Error>>(1);
+    let (body_consumed_tx, mut body_consumed_rx) = tokio::sync::oneshot::channel();
+    let (body_result_tx, mut body_result_rx) = tokio::sync::oneshot::channel();
+    let body_stream_complete = Arc::new(AtomicBool::new(false));
+    let body_stream_complete_for_stream = Arc::clone(&body_stream_complete);
+    let body_len = bytes.len();
+    let producer = tokio::spawn(async move {
+        if bytes.is_empty() {
+            if tokio::time::timeout(idle_timeout, body_tx.send(Ok((Bytes::new(), true))))
+                .await
+                .is_err()
+            {
+                let _ = body_result_tx.send(Err(()));
+                return;
+            }
+        } else {
+            let mut offset = 0;
+            while offset < bytes.len() {
+                let end = offset
+                    .saturating_add(UPLOAD_STREAM_CHUNK_BYTES)
+                    .min(bytes.len());
+                let chunk = bytes.slice(offset..end);
+                let is_last = end == bytes.len();
+                match tokio::time::timeout(idle_timeout, body_tx.send(Ok((chunk, is_last)))).await {
+                    Ok(Ok(())) => {}
+                    Ok(Err(_)) | Err(_) => {
+                        let _ = body_result_tx.send(Err(()));
+                        return;
+                    }
+                }
+                offset = end;
+            }
+        }
+        drop(body_tx);
+        match tokio::time::timeout(idle_timeout, &mut body_consumed_rx).await {
+            Ok(Ok(())) => {
+                let _ = body_result_tx.send(Ok(()));
+            }
+            Ok(Err(_)) | Err(_) => {
+                let _ = body_result_tx.send(Err(()));
+            }
+        }
+    });
+    let body_stream = futures::stream::unfold(
+        (body_rx, Some(body_consumed_tx)),
+        move |(mut receiver, mut body_consumed_tx)| {
+            let body_stream_complete = Arc::clone(&body_stream_complete_for_stream);
+            async move {
+                let item = receiver.recv().await?;
+                let is_last = matches!(&item, Ok((_, true)));
+                if is_last {
+                    // All source frames have been handed to Reqwest. This does
+                    // not prove a socket write, peer receipt, or durable commit.
+                    body_stream_complete.store(true, Ordering::Release);
+                    if let Some(sender) = body_consumed_tx.take() {
+                        let _ = sender.send(());
+                    }
+                }
+                Some((item.map(|(chunk, _)| chunk), (receiver, body_consumed_tx)))
+            }
+        },
+    );
+    let request = request
+        .header(reqwest::header::CONTENT_LENGTH, body_len.to_string())
+        .body(reqwest::Body::wrap_stream(body_stream));
+    let send = request.send();
+    tokio::pin!(send);
+
+    let mut response = None;
+    loop {
+        tokio::select! {
+            result = &mut send, if response.is_none() => {
+                match result {
+                    Ok(received_response) => {
+                        let status = received_response.status();
+                        if status.is_success()
+                            && !body_stream_complete.load(Ordering::Acquire)
+                        {
+                            producer.abort();
+                            return Err(UploadError::EarlyResponse);
+                        }
+                        if !status.is_success() {
+                            if !body_stream_complete.load(Ordering::Acquire) {
+                                producer.abort();
+                                return Err(UploadError::EarlyResponse);
+                            }
+                            producer.abort();
+                            return Ok(received_response);
+                        }
+                        response = Some(received_response);
+                    }
+                    Err(error) => {
+                        producer.abort();
+                        return Err(UploadError::Transport(error));
+                    }
+                }
+            }
+            body_result = &mut body_result_rx => {
+                match body_result {
+                    Ok(Ok(())) => {
+                        producer.abort();
+                        if let Some(response) = response {
+                            return Ok(response);
+                        }
+                        return tokio::time::timeout(response_timeout, &mut send)
+                            .await
+                            .map_err(|_| UploadError::ResponseStalled)?
+                            .map_err(UploadError::Transport);
+                    }
+                    Ok(Err(())) | Err(_) => {
+                        producer.abort();
+                        return Err(UploadError::BodyStalled);
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn describe_reqwest_error(err: reqwest::Error) -> String {
+    let err = err.without_url();
+    let mut parts = vec![err.to_string()];
+    let mut source = err.source();
+    while let Some(cause) = source {
+        let msg = cause.to_string();
+        if !msg.is_empty() && parts.last().is_none_or(|prev| prev != &msg) {
+            parts.push(msg);
+        }
+        source = cause.source();
+    }
+    parts.join(": ")
+}
+
+/// Describe a WebDAV/S3 transport failure as `(zh, en)` with the underlying cause chain.
+pub(crate) fn transport_failure_reason(err: reqwest::Error) -> (String, String) {
+    let (zh, en) = if err.is_timeout() {
+        ("请求超时", "request timed out")
+    } else if err.is_connect() {
+        ("连接失败", "connection failed")
+    } else if err.is_builder() {
+        ("请求构造失败", "request build failed")
+    } else if err.is_request() {
+        ("发送失败", "failed to send")
+    } else {
+        ("网络请求失败", "network request failed")
+    };
+    let detail = describe_reqwest_error(err);
+    (format!("{zh}: {detail}"), format!("{en}: {detail}"))
+}
 
 pub(crate) const MAX_DEVICE_NAME_LEN: usize = 64;
 
@@ -488,6 +676,31 @@ pub(crate) fn normalize_device_name(raw: &str) -> Option<String> {
 mod tests {
     use super::*;
 
+    async fn read_request_headers(socket: &mut tokio::net::TcpStream) -> Vec<u8> {
+        use tokio::io::AsyncReadExt;
+
+        let mut headers = Vec::new();
+        loop {
+            let mut byte = [0; 1];
+            socket.read_exact(&mut byte).await.unwrap();
+            headers.push(byte[0]);
+            if headers.ends_with(b"\r\n\r\n") {
+                return headers;
+            }
+        }
+    }
+
+    fn request_content_length(headers: &[u8]) -> usize {
+        String::from_utf8_lossy(headers)
+            .lines()
+            .find_map(|line| {
+                let (name, value) = line.split_once(':')?;
+                name.eq_ignore_ascii_case("content-length")
+                    .then(|| value.trim().parse().unwrap())
+            })
+            .expect("upload must include content-length")
+    }
+
     #[test]
     fn synchronous_restore_can_run_async_helpers_while_holding_sync_lock() {
         let value = run_with_sync_lock_sync(|| {
@@ -621,5 +834,175 @@ mod tests {
         };
         assert!(verify_artifact(bytes, "db.sql", &metadata).is_ok());
         assert!(verify_artifact(b"changed", "db.sql", &metadata).is_err());
+    }
+
+    #[test]
+    fn transfer_timeout_scales_above_base_for_large_payloads() {
+        assert_eq!(transfer_timeout(0), Duration::from_secs(300));
+        assert_eq!(transfer_timeout(16 * 1024 * 100), Duration::from_secs(400));
+    }
+
+    #[tokio::test]
+    async fn upload_rejects_success_response_before_body_stream_is_consumed() {
+        use tokio::io::AsyncWriteExt;
+        use tokio::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/upload", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let headers = read_request_headers(&mut socket).await;
+            assert!(request_content_length(&headers) >= 32 * 1024 * 1024);
+            socket
+                .write_all(b"HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n")
+                .await
+                .unwrap();
+        });
+
+        let client = reqwest::Client::builder().no_proxy().build().unwrap();
+        let result = tokio::time::timeout(
+            Duration::from_secs(3),
+            send_upload(
+                client.put(url).timeout(Duration::from_secs(10)),
+                Bytes::from(vec![3; 32 * 1024 * 1024]),
+                Duration::from_millis(100),
+                Duration::from_millis(100),
+            ),
+        )
+        .await
+        .expect("early response must be handled promptly");
+        server.abort();
+        assert!(
+            result.is_err(),
+            "early successful response must not be accepted: {result:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn upload_stops_when_peer_stops_reading_body() {
+        use tokio::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/upload", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let headers = read_request_headers(&mut socket).await;
+            assert!(request_content_length(&headers) > 0);
+            std::future::pending::<()>().await;
+        });
+
+        let client = reqwest::Client::builder().no_proxy().build().unwrap();
+        let result = tokio::time::timeout(
+            Duration::from_secs(3),
+            send_upload(
+                client.put(url).timeout(Duration::from_secs(10)),
+                Bytes::from(vec![7; 32 * 1024 * 1024]),
+                Duration::from_millis(60),
+                Duration::from_millis(60),
+            ),
+        )
+        .await
+        .expect("body idle deadline must finish the upload");
+        server.abort();
+        assert!(matches!(result, Err(UploadError::BodyStalled)));
+    }
+
+    #[tokio::test]
+    async fn upload_stops_when_peer_reads_body_but_never_sends_headers() {
+        use tokio::io::AsyncReadExt;
+        use tokio::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/upload", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let headers = read_request_headers(&mut socket).await;
+            let mut body = vec![0; request_content_length(&headers)];
+            socket.read_exact(&mut body).await.unwrap();
+            std::future::pending::<()>().await;
+        });
+
+        let client = reqwest::Client::builder().no_proxy().build().unwrap();
+        let result = tokio::time::timeout(
+            Duration::from_secs(3),
+            send_upload(
+                client.put(url).timeout(Duration::from_secs(10)),
+                Bytes::from_static(b"complete upload"),
+                Duration::from_millis(100),
+                Duration::from_millis(60),
+            ),
+        )
+        .await
+        .expect("response-header deadline must finish the upload");
+        server.abort();
+        assert!(matches!(result, Err(UploadError::ResponseStalled)));
+    }
+
+    #[tokio::test]
+    async fn upload_allows_slow_continuous_body_progress() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        use tokio::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/upload", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let headers = read_request_headers(&mut socket).await;
+            let mut remaining = request_content_length(&headers);
+            let mut chunk = vec![0; 256 * 1024];
+            while remaining > 0 {
+                let size = remaining.min(chunk.len());
+                socket.read_exact(&mut chunk[..size]).await.unwrap();
+                remaining -= size;
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+            socket
+                .write_all(b"HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n")
+                .await
+                .unwrap();
+        });
+
+        let client = reqwest::Client::builder().no_proxy().build().unwrap();
+        let result = tokio::time::timeout(
+            Duration::from_secs(6),
+            send_upload(
+                client.put(url).timeout(Duration::from_secs(20)),
+                Bytes::from(vec![9; 32 * 1024 * 1024]),
+                Duration::from_millis(250),
+                Duration::from_secs(4),
+            ),
+        )
+        .await
+        .expect("continuous progress should not trigger the idle deadline")
+        .expect("slow upload should succeed");
+        assert_eq!(result.status(), reqwest::StatusCode::NO_CONTENT);
+        server.await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn transport_failure_reason_reports_send_failure_with_cause() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            if let Ok((socket, _)) = listener.accept().await {
+                drop(socket);
+            }
+        });
+
+        let err = reqwest::Client::builder()
+            .no_proxy()
+            .build()
+            .unwrap()
+            .put(format!(
+                "http://127.0.0.1:{port}/dav/db.sql?token=secret-token"
+            ))
+            .body(vec![0u8; 64 * 1024])
+            .send()
+            .await
+            .expect_err("connection is dropped before a response");
+        let (zh, en) = transport_failure_reason(err);
+        assert!(zh.starts_with("发送失败: "), "unexpected zh: {zh}");
+        assert!(en.starts_with("failed to send: "), "unexpected en: {en}");
+        assert!(!en.contains("secret-token"), "url secret leaked: {en}");
     }
 }

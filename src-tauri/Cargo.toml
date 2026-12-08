@@ -1,6 +1,6 @@
 [package]
 name = "cc-switch"
-version = "5.11.7"
+version = "5.11.8"
 description = "All-in-One Assistant for Claude Code, Codex, Gemini, OpenCode & OpenClaw"
 authors = ["Jason Young", "saladday"]
 license = "MIT"
@@ -126,6 +126,16 @@ windows-sys = { version = "0.61", features = [
     "Win32_System_JobObjects",
     "Win32_System_Threading",
 ] }
+
+# Keep local development and test artifacts compact. Tests inherit from `dev`;
+# full debug symbols and incremental state can otherwise dominate `target/`.
+[profile.dev]
+debug = 0
+incremental = false
+
+[profile.test]
+debug = 0
+incremental = false
 
 # Optimize release binary size to help reduce AppImage footprint
 [profile.release]

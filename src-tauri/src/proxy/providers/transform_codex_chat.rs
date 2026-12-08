@@ -2710,6 +2710,83 @@ mod tests {
     }
 
     #[test]
+    fn chat_response_to_responses_extracts_copilot_reasoning_text() {
+        let input = json!({
+            "id": "chatcmpl_copilot",
+            "model": "gemini-4-neon",
+            "choices": [{
+                "message": {
+                    "role": "assistant",
+                    "reasoning_text": "Check the config first.",
+                    "reasoning_opaque": "opaque-signature",
+                    "content": "Done"
+                },
+                "finish_reason": "stop"
+            }]
+        });
+
+        let result = chat_completion_to_response(input).unwrap();
+
+        assert_eq!(result["output"][0]["type"], "reasoning");
+        assert_eq!(
+            result["output"][0]["summary"][0]["text"],
+            "Check the config first."
+        );
+        assert_eq!(result["output"][1]["type"], "message");
+        assert_eq!(result["output"][1]["content"][0]["text"], "Done");
+        assert!(!result.to_string().contains("opaque-signature"));
+    }
+
+    #[test]
+    fn copilot_reasoning_text_precedes_reasoning_details_per_upstream_priority() {
+        let input = json!({
+            "id": "chatcmpl_copilot",
+            "choices": [{
+                "message": {
+                    "role": "assistant",
+                    "reasoning_text": "Copilot reasoning",
+                    "reasoning_details": [{"text": "Fallback details"}],
+                    "content": "Done"
+                },
+                "finish_reason": "stop"
+            }]
+        });
+
+        let result = chat_completion_to_response(input).unwrap();
+
+        assert_eq!(result["output"][0]["type"], "reasoning");
+        assert_eq!(
+            result["output"][0]["summary"][0]["text"],
+            "Copilot reasoning"
+        );
+        assert!(!result.to_string().contains("Fallback details"));
+    }
+
+    #[test]
+    fn empty_copilot_reasoning_text_falls_back_to_reasoning_details() {
+        let input = json!({
+            "id": "chatcmpl_copilot",
+            "choices": [{
+                "message": {
+                    "role": "assistant",
+                    "reasoning_text": "",
+                    "reasoning_details": [{"text": "Fallback details"}],
+                    "content": "Done"
+                },
+                "finish_reason": "stop"
+            }]
+        });
+
+        let result = chat_completion_to_response(input).unwrap();
+
+        assert_eq!(result["output"][0]["type"], "reasoning");
+        assert_eq!(
+            result["output"][0]["summary"][0]["text"],
+            "Fallback details"
+        );
+    }
+
+    #[test]
     fn chat_response_to_responses_extracts_reasoning_details() {
         let input = json!({
             "id": "chatcmpl_minimax",

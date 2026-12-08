@@ -7,6 +7,7 @@
 
 use std::time::Duration;
 
+use bytes::Bytes;
 use futures::StreamExt;
 use reqwest::StatusCode;
 use url::Url;
@@ -15,7 +16,6 @@ use crate::error::AppError;
 use crate::proxy::http_client;
 
 const DEFAULT_TIMEOUT_SECS: u64 = 30;
-const TRANSFER_TIMEOUT_SECS: u64 = 300;
 
 pub(crate) struct S3Credentials {
     pub access_key_id: String,
@@ -213,21 +213,22 @@ fn transport_error(
     key: &'static str,
     operation_zh: &str,
     operation_en: &str,
-    error: &reqwest::Error,
+    error: reqwest::Error,
 ) -> AppError {
-    let (reason_zh, reason_en) = if error.is_timeout() {
-        ("请求超时", "request timed out")
-    } else if error.is_connect() {
-        ("连接失败", "connection failed")
-    } else if error.is_request() {
-        ("请求构造失败", "request build failed")
-    } else {
-        ("网络请求失败", "network request failed")
-    };
+    let (reason_zh, reason_en) = super::sync_protocol::transport_failure_reason(error);
     AppError::localized(
         key,
         format!("S3 {operation_zh}失败（{reason_zh}）"),
         format!("S3 {operation_en} failed ({reason_en})"),
+    )
+}
+
+fn stalled_error(key: &'static str, operation_zh: &str, operation_en: &str) -> AppError {
+    let secs = super::sync_protocol::TRANSFER_IDLE_TIMEOUT.as_secs();
+    AppError::localized(
+        key,
+        format!("S3 {operation_zh}失败（{secs} 秒未收到数据）"),
+        format!("S3 {operation_en} failed (no data received for {secs}s)"),
     )
 }
 
@@ -295,7 +296,7 @@ pub(crate) async fn test_connection(credentials: &S3Credentials) -> Result<(), A
         .timeout(Duration::from_secs(DEFAULT_TIMEOUT_SECS))
         .send()
         .await
-        .map_err(|error| transport_error("s3.connection_failed", "连接", "connection", &error))?;
+        .map_err(|error| transport_error("s3.connection_failed", "连接", "connection", error))?;
     if response.status().is_success() {
         Ok(())
     } else {
@@ -309,37 +310,127 @@ pub(crate) async fn put_object(
     bytes: Vec<u8>,
     content_type: &str,
 ) -> Result<(), AppError> {
-    let url_string = build_object_url(credentials, key);
-    let url = parse_url(&url_string)?;
-    let mut headers = reqwest::header::HeaderMap::new();
-    headers.insert("content-type", header_value(content_type, "content-type")?);
-    sign_request(
-        "PUT",
-        &url,
-        &mut headers,
-        &sha256_hex(&bytes),
+    put_object_with_client(
+        &http_client::get(),
         credentials,
-        chrono::Utc::now(),
-    )?;
-    let response = http_client::get()
-        .put(url.as_str())
-        .headers(headers)
-        .body(bytes)
-        .timeout(Duration::from_secs(TRANSFER_TIMEOUT_SECS))
-        .send()
+        key,
+        bytes,
+        content_type,
+        super::sync_protocol::TRANSFER_IDLE_TIMEOUT,
+    )
+    .await
+}
+
+async fn put_object_with_client(
+    client: &reqwest::Client,
+    credentials: &S3Credentials,
+    key: &str,
+    bytes: Vec<u8>,
+    content_type: &str,
+    idle_timeout: Duration,
+) -> Result<(), AppError> {
+    let original_url = parse_url(&build_object_url(credentials, key))?;
+    let mut current_url = original_url.clone();
+    let bytes = Bytes::from(bytes);
+    let timeout = super::sync_protocol::transfer_timeout(bytes.len() as u64);
+
+    for redirect_count in 0..=10 {
+        let mut headers = reqwest::header::HeaderMap::new();
+        headers.insert("content-type", header_value(content_type, "content-type")?);
+        sign_request(
+            "PUT",
+            &current_url,
+            &mut headers,
+            &sha256_hex(&bytes),
+            credentials,
+            chrono::Utc::now(),
+        )?;
+        let response = super::sync_protocol::send_upload(
+            client
+                .put(current_url.as_str())
+                .headers(headers)
+                .timeout(timeout),
+            bytes.clone(),
+            idle_timeout,
+            idle_timeout,
+        )
         .await
-        .map_err(|error| transport_error("s3.put_failed", "PUT 请求", "PUT request", &error))?;
-    if response.status().is_success() {
-        Ok(())
-    } else {
-        Err(status_error("PUT", response.status(), &url_string))
+        .map_err(|error| match error {
+            super::sync_protocol::UploadError::Transport(error) => {
+                transport_error("s3.put_failed", "PUT 请求", "PUT request", error)
+            }
+            super::sync_protocol::UploadError::BodyStalled
+            | super::sync_protocol::UploadError::ResponseStalled => {
+                stalled_error("s3.put_failed", "PUT 请求", "PUT request")
+            }
+            super::sync_protocol::UploadError::EarlyResponse => AppError::localized(
+                "s3.put_early_response",
+                "S3 服务器在上传内容发送完成前返回响应；未将此次上传视为完成",
+                "S3 returned a response before the request body stream completed; upload was not accepted",
+            ),
+        })?;
+
+        if matches!(
+            response.status(),
+            StatusCode::TEMPORARY_REDIRECT | StatusCode::PERMANENT_REDIRECT
+        ) {
+            if redirect_count == 10 {
+                return Err(status_error("PUT", response.status(), current_url.as_str()));
+            }
+            let Some(location) = response
+                .headers()
+                .get(reqwest::header::LOCATION)
+                .and_then(|value| value.to_str().ok())
+            else {
+                return Err(status_error("PUT", response.status(), current_url.as_str()));
+            };
+            let target = response
+                .url()
+                .join(location)
+                .map_err(|_| status_error("PUT", response.status(), current_url.as_str()))?;
+            // SigV4 credentials are never forwarded to a different origin. Same-origin
+            // redirects are re-signed against the target URL before replaying the bytes.
+            if target.origin() != original_url.origin()
+                || !target.username().is_empty()
+                || target.password().is_some()
+                || !matches!(target.scheme(), "http" | "https")
+            {
+                return Err(status_error("PUT", response.status(), current_url.as_str()));
+            }
+            current_url = target;
+            continue;
+        }
+
+        if response.status().is_success() {
+            return Ok(());
+        }
+        return Err(status_error("PUT", response.status(), current_url.as_str()));
     }
+
+    unreachable!("redirect loop returns on its final iteration")
 }
 
 pub(crate) async fn get_object(
     credentials: &S3Credentials,
     key: &str,
     max_bytes: usize,
+) -> Result<Option<(Vec<u8>, Option<String>)>, AppError> {
+    get_object_with_client(
+        &http_client::get(),
+        credentials,
+        key,
+        max_bytes,
+        super::sync_protocol::TRANSFER_IDLE_TIMEOUT,
+    )
+    .await
+}
+
+async fn get_object_with_client(
+    client: &reqwest::Client,
+    credentials: &S3Credentials,
+    key: &str,
+    max_bytes: usize,
+    idle_timeout: Duration,
 ) -> Result<Option<(Vec<u8>, Option<String>)>, AppError> {
     let url_string = build_object_url(credentials, key);
     let url = parse_url(&url_string)?;
@@ -352,13 +443,14 @@ pub(crate) async fn get_object(
         credentials,
         chrono::Utc::now(),
     )?;
-    let response = http_client::get()
+    let request = client
         .get(url.as_str())
         .headers(headers)
-        .timeout(Duration::from_secs(TRANSFER_TIMEOUT_SECS))
-        .send()
+        .timeout(super::sync_protocol::transfer_timeout(max_bytes as u64));
+    let response = tokio::time::timeout(idle_timeout, request.send())
         .await
-        .map_err(|error| transport_error("s3.get_failed", "GET 请求", "GET request", &error))?;
+        .map_err(|_| stalled_error("s3.get_failed", "GET 请求", "GET request"))?
+        .map_err(|error| transport_error("s3.get_failed", "GET 请求", "GET request", error))?;
     if response.status() == StatusCode::NOT_FOUND {
         return Ok(None);
     }
@@ -374,7 +466,10 @@ pub(crate) async fn get_object(
 
     let mut bytes = Vec::new();
     let mut stream = response.bytes_stream();
-    while let Some(chunk) = stream.next().await {
+    while let Some(chunk) = tokio::time::timeout(idle_timeout, stream.next())
+        .await
+        .map_err(|_| stalled_error("s3.response_read_failed", "读取响应", "response read"))?
+    {
         let chunk = chunk.map_err(|error| {
             AppError::localized(
                 "s3.response_read_failed",
@@ -411,7 +506,7 @@ pub(crate) async fn head_object(
         .timeout(Duration::from_secs(DEFAULT_TIMEOUT_SECS))
         .send()
         .await
-        .map_err(|error| transport_error("s3.head_failed", "HEAD 请求", "HEAD request", &error))?;
+        .map_err(|error| transport_error("s3.head_failed", "HEAD 请求", "HEAD request", error))?;
     if response.status() == StatusCode::NOT_FOUND {
         return Ok(None);
     }
@@ -580,5 +675,132 @@ mod tests {
             "https://bucket.example.com/file?X-Amz-Credential=AKID&X-Amz-Signature=secret",
         );
         assert_eq!(redacted, "https://bucket.example.com/file");
+    }
+
+    #[tokio::test]
+    async fn put_replays_same_origin_redirect_and_resigns_identical_payload() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        use tokio::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let endpoint = format!("http://{}", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move {
+            let mut auth_headers = Vec::new();
+            for (expected_path, response) in [
+                (
+                    "/bucket/object",
+                    "HTTP/1.1 307 Temporary Redirect\r\nLocation: /bucket/redirected\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                ),
+                (
+                    "/bucket/redirected",
+                    "HTTP/1.1 204 No Content\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                ),
+            ] {
+                let (mut socket, _) = listener.accept().await.unwrap();
+                let mut headers = Vec::new();
+                loop {
+                    let mut byte = [0];
+                    socket.read_exact(&mut byte).await.unwrap();
+                    headers.push(byte[0]);
+                    if headers.ends_with(b"\r\n\r\n") {
+                        break;
+                    }
+                }
+                let text = std::str::from_utf8(&headers).unwrap();
+                let request_line = text.lines().next().unwrap();
+                assert_eq!(request_line, format!("PUT {expected_path} HTTP/1.1"));
+                let content_length = text
+                    .lines()
+                    .find_map(|line| {
+                        let (name, value) = line.split_once(':')?;
+                        name.eq_ignore_ascii_case("content-length")
+                            .then(|| value.trim().parse::<usize>().unwrap())
+                    })
+                    .unwrap();
+                let body_hash = text
+                    .lines()
+                    .find_map(|line| {
+                        let (name, value) = line.split_once(':')?;
+                        name.eq_ignore_ascii_case("x-amz-content-sha256")
+                            .then(|| value.trim().to_string())
+                    })
+                    .unwrap();
+                assert_eq!(body_hash, sha256_hex(b"signed payload"));
+                let authorization = text
+                    .lines()
+                    .find_map(|line| {
+                        let (name, value) = line.split_once(':')?;
+                        name.eq_ignore_ascii_case("authorization")
+                            .then(|| value.trim().to_string())
+                    })
+                    .unwrap();
+                auth_headers.push(authorization);
+                let mut body = vec![0; content_length];
+                socket.read_exact(&mut body).await.unwrap();
+                assert_eq!(body, b"signed payload");
+                socket.write_all(response.as_bytes()).await.unwrap();
+            }
+            assert_ne!(
+                auth_headers[0], auth_headers[1],
+                "the redirected URL must be re-signed"
+            );
+        });
+
+        let credentials = credentials(&endpoint, "us-east-1", "bucket");
+        let client = reqwest::Client::builder().no_proxy().build().unwrap();
+        tokio::time::timeout(
+            Duration::from_secs(5),
+            put_object_with_client(
+                &client,
+                &credentials,
+                "object",
+                b"signed payload".to_vec(),
+                "application/octet-stream",
+                Duration::from_secs(1),
+            ),
+        )
+        .await
+        .expect("redirected S3 upload must finish")
+        .unwrap();
+        server.await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn get_stops_when_headers_or_body_stall() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        for send_headers in [false, true] {
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let endpoint = format!("http://{}", listener.local_addr().unwrap());
+            let server = tokio::spawn(async move {
+                let (mut socket, _) = listener.accept().await.unwrap();
+                let mut request = [0; 4096];
+                socket.read(&mut request).await.unwrap();
+                if send_headers {
+                    socket
+                        .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\nx")
+                        .await
+                        .unwrap();
+                }
+                std::future::pending::<()>().await;
+            });
+            let credentials = credentials(&endpoint, "us-east-1", "test-bucket");
+            let client = reqwest::Client::builder().no_proxy().build().unwrap();
+            let result = tokio::time::timeout(
+                Duration::from_secs(2),
+                get_object_with_client(
+                    &client,
+                    &credentials,
+                    "snapshot",
+                    1024,
+                    Duration::from_millis(50),
+                ),
+            )
+            .await;
+            server.abort();
+            let error = result
+                .expect("idle deadline must finish request")
+                .unwrap_err();
+            assert!(error.to_string().contains("未收到数据"), "{error}");
+        }
     }
 }
