@@ -1591,7 +1591,7 @@ impl Database {
     fn maybe_backfill_log_costs(
         conn: &Connection,
         log: &mut RequestLogDetail,
-        pricing_cache: &mut HashMap<String, PricingInfo>,
+        pricing_cache: &mut HashMap<String, Option<PricingInfo>>,
     ) -> Result<bool, AppError> {
         let existing_cost = rust_decimal::Decimal::from_str(&log.total_cost_usd)
             .unwrap_or(rust_decimal::Decimal::ZERO);
@@ -1689,15 +1689,19 @@ impl Database {
 
     fn get_model_pricing_cached(
         conn: &Connection,
-        cache: &mut HashMap<String, PricingInfo>,
+        cache: &mut HashMap<String, Option<PricingInfo>>,
         model: &str,
     ) -> Result<Option<PricingInfo>, AppError> {
         if let Some(info) = cache.get(model) {
-            return Ok(Some(info.clone()));
+            return Ok(info.clone());
         }
 
         let row = find_model_pricing_row(conn, model)?;
         let Some((input, output, cache_read, cache_creation)) = row else {
+            // Negative results matter too: a periodic backfill can encounter
+            // thousands of rows for the same unpriced model. Cache only within
+            // this backfill pass so a later pricing update is visible next time.
+            cache.insert(model.to_string(), None);
             return Ok(None);
         };
 
@@ -1712,13 +1716,13 @@ impl Database {
                 .map_err(|e| AppError::Database(format!("解析缓存写入价格失败: {e}")))?,
         };
 
-        cache.insert(model.to_string(), pricing.clone());
+        cache.insert(model.to_string(), Some(pricing.clone()));
         Ok(Some(pricing))
     }
 
     fn get_log_model_pricing_cached(
         conn: &Connection,
-        cache: &mut HashMap<String, PricingInfo>,
+        cache: &mut HashMap<String, Option<PricingInfo>>,
         log: &RequestLogDetail,
     ) -> Result<Option<(String, PricingInfo)>, AppError> {
         if let Some(pricing) = Self::get_model_pricing_cached(conn, cache, &log.model)? {
@@ -2243,6 +2247,52 @@ mod tests {
             |row| row.get(0),
         )?;
         assert_eq!(pricing_model.as_deref(), Some("backfill-free-model"));
+
+        Ok(())
+    }
+
+    #[test]
+    fn backfill_pricing_cache_remembers_misses_for_one_pass() -> Result<(), AppError> {
+        let db = Database::memory()?;
+        let conn = lock_conn!(db.conn);
+        let mut cache = HashMap::new();
+
+        assert!(Database::get_model_pricing_cached(
+            &conn,
+            &mut cache,
+            "pricing-added-after-this-pass"
+        )?
+        .is_none());
+        assert!(matches!(
+            cache.get("pricing-added-after-this-pass"),
+            Some(None)
+        ));
+
+        conn.execute(
+            "INSERT INTO model_pricing (
+                 model_id, display_name, input_cost_per_million,
+                 output_cost_per_million, cache_read_cost_per_million,
+                 cache_creation_cost_per_million
+             ) VALUES ('pricing-added-after-this-pass', 'Late price', '1', '2', '0', '0')",
+            [],
+        )?;
+
+        assert!(
+            Database::get_model_pricing_cached(&conn, &mut cache, "pricing-added-after-this-pass")?
+                .is_none(),
+            "the current pass must stay internally consistent"
+        );
+
+        let mut next_pass_cache = HashMap::new();
+        assert!(
+            Database::get_model_pricing_cached(
+                &conn,
+                &mut next_pass_cache,
+                "pricing-added-after-this-pass"
+            )?
+            .is_some(),
+            "a later pass must see newly added pricing"
+        );
 
         Ok(())
     }
