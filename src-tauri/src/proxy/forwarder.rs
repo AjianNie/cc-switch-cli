@@ -831,11 +831,8 @@ impl RequestForwarder {
                         });
                     }
                     Err(_) => {
-                        if allow_transport_retry && attempt < options.max_retries {
-                            attempt += 1;
-                            continue;
-                        }
-
+                        // A request timeout can happen after the upstream has accepted
+                        // the POST; replaying it may duplicate inference or side effects.
                         let timeout_error = request_timeout_error(
                             options
                                 .request_timeout
@@ -1029,11 +1026,8 @@ impl RequestForwarder {
                         });
                     }
                     Err(_) => {
-                        if allow_transport_retry && attempt < options.max_retries {
-                            attempt += 1;
-                            continue;
-                        }
-
+                        // A request timeout can happen after the upstream has accepted
+                        // the POST; replaying it may duplicate inference or side effects.
                         let timeout_error = request_timeout_error(
                             options
                                 .request_timeout
@@ -1514,7 +1508,9 @@ fn uses_internal_transport_retry(app_type: &AppType) -> bool {
 }
 
 fn is_retryable_transport_error(error: &reqwest::Error) -> bool {
-    error.is_timeout() || error.is_connect()
+    // Connection establishment failures precede request delivery. A timeout is
+    // ambiguous: the upstream may already have processed the request body.
+    error.is_connect()
 }
 
 fn map_request_send_error(error: reqwest::Error, request_timeout: Option<Duration>) -> ProxyError {

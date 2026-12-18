@@ -1,6 +1,6 @@
 # 上游 CLI PR 与 Release 评估台账
 
-> 本文用于后续 Agent 接手和去重。检查基准：2026-12-08（Asia/Shanghai）。
+> 本文用于后续 Agent 接手和去重。检查基准：2026-12-18（Asia/Shanghai）；本轮从 CLI v5.12.0 / 桌面 v4.0.47 之后的 changelog、release、提交和仍开放 PR 继续核对。
 > 上游：`SaladDay/cc-switch-cli`；维护仓库：`AjianNie/cc-switch-cli`。
 > 本文只登记核对过的 PR/Release、适用平台、问题性质、推荐和两边的具体落地时间；没有写“合并”的项目，不得仅因出现在上游 Release 正文就视为已合入本仓库。
 
@@ -110,3 +110,70 @@
 2. 每个新项目记录：源项目创建时间、源项目 merge/release 时间、本仓库实际代码合入时间（没有就写“未合入”）、Linux/macOS 适用性、bug/性能分类、价值和推荐决定。
 3. 不把上游 v5.12.0整版升级当作 PR。按 schema/功能边界拆分，说明不能合并的原因和要满足的验收条件。
 4. 仅“推荐”不等于已执行。用户要求实际移植后，先在本台账更新评估/实施进度；随本项目 Release 将本次交付及相关评估进度摘要同步到 `CHANGELOG.md` / Release 文档。
+
+
+## 8. 2026-12-18 刷新：v5.12.1/v5.13.0 与桌面版 v4.0.58 后续候选
+
+本轮从上一台账基准和 v5.11.8 发布记录后继续核查，不重评已经在 v5.11.8 采纳的 #603/#608/#606/#611。当前 CLI fork 从 **v5.11.8** 按本地实际进展准备升为 **v5.11.9**，不跟随上游 CLI 版本号。本节记录的是本次本地 patch release 内容。
+
+### CLI 上游 Release 与提交范围
+
+- 上游 `v5.12.1` 于 2026-12-08 16:27:44 UTC 发布，收录 #614–#619：延迟 HTTP client/启动路径、会话清单与缓存、TUI/用量读取、数据库与 live-config 持久化、Codex/Gemini/Pi 用量导入性能调整。其范围是跨服务性能改造而非单个局部缺陷；#616 等包含数据库/schema 路径。本 fork 已有本地定点负缓存修复，故未整组搬运，待用量/会话和 schema 兼容分别专项取证。
+- 上游 `v5.13.0` 于 2026-12-10 16:29:09 UTC 发布，主要增加 Antigravity 全功能支持并修复对应审计问题（#623–#628），还包含本地 E2E skill #629 及 README sponsor 变化 #622。以上属于用户未使用的其他 AI 工具/代理流程或开发文档，不采纳。
+- `v5.13.0` 仍使用 schema 31；本 fork 仍为 schema 27。继续沿用 #594/#602 的数据兼容提醒，不导入整版升级。
+
+### CLI 未合并 PR 复核
+
+| PR | 上游状态/时间 | Linux/macOS 与性质 | 本 fork 结论与当前落地 |
+|---|---|---|---|
+| #638 | 2026-12-16 创建；2026-12-18 查询仍 open | 是，Claude 自定义 profile MCP 路径 bug；PR 另含 Gemini/OpenCode 路径 | **仅采纳 Claude 部分**：MCP/onboarding 路径按 `CLAUDE_CONFIG_DIR` 与所选 profile 定位，默认 `~/.claude.json` 保持兼容。工作树已有配置路径回归测试；Gemini/OpenCode 部分明确排除。 |
+| #632 | 2026-12-11 创建；查询仍 open | macOS 系统路径符号链接下的错误分类/诊断；不改变目录写入防护 | **选择性采纳**：先识别传入的 `/tmp` 等系统别名，再运行安全路径解析；增加要求报出配置目录变量名的测试。Linux 行为不变。 |
+| #612 | 2026-12-08 创建；查询仍 open | 跨平台 provider 探测结果说明 bug | **选择性采纳**：把 `operational` 改为 HTTP 可达描述，并在 TUI 明示检查不覆盖密钥、模型和推理；新增 404 中英回归测试。请求方式/命令不变。 |
+| #631 | 2026-12-11 创建；查询仍 open | macOS 测试夹具无法在 Nix sandbox 调用 chflags；没有生产代码变化 | 不移植：当前没有该 Nix/macOS 测试阻断证据。 |
+| #611 | 2026-12-08 创建；查询仍 open | 测试午夜 fixture | 已在前一轮随 v5.11.8 采纳；不重复处理。 |
+
+### 桌面版已合并提交/Release 修复（v4.0.48–v4.0.58）筛选
+
+已逐项筛查 `CHANGELOG.md` 的 v4.0.48–v4.0.58 固定版本区和 `v4.0.58` release 正文；只列出与当前 CLI 代码路径相符、且本轮有明确结论的 Codex/ClaudeCode 候选。已移植或核实已有同等修复的条目不重复作为待办。
+
+| 上游修复（版本/提交或 PR） | 判定 | 本 fork 处理 |
+|---|---|---|
+| Codex 统一历史迁移保留旧线程模型（PR #10689） | 对第三方续聊有直接 bug 影响 | 已按上表选择性移植；官方桶 `model` 清空并保持备份/其他 provider 保值。 |
+| Codex 原生 Responses 桥接 reasoning ID（PR #10615） | 第三方 Responses 上游 400 | 已按上表选择性移植。 |
+| Codex 严格 Chat 上游工具结果顺序（v4.0.56，commit `26ade86e84`，#10599） | 用户消息插在 function_call 与 output 之间时，之后所有会话请求可能 400 | 本轮采纳：只把夹在有匹配结果的工具调用批次内的 user 内容延后到结果后，加入回归测试；无此模式时不改顺序。 |
+| Codex 压缩后空 user 消息（v4.0.57，commit `f7002d1e2`，#9660） | Responses→Chat 产生 `content: ""`，严格上游拒绝 | 本轮采纳：先折叠 system 指令后删除空 user 项，保留空 assistant 和非空用户消息。 |
+| Chat 上游流式用量类型宽松（v4.0.57，PR #10673，commit `aa8d9da177`） | string/float/null/vendor 扩展导致整个 SSE chunk 被丢弃或 0 覆盖真值 | 本轮采纳：token 数解析有限非负数字/数字串并截断小数；无效 trailing usage 不覆盖已有有效用量。 |
+| Codex Chat SSE 的 `error: null`（v4.0.57，commit `a6bae867cd`） | 把无错误的正常 chunk 当成失败事件 | 本轮采纳：只把非 null 的 error 字段视为失败，增加 SSE 回归。 |
+| 可能已发送的 POST 被传输层重放（v4.0.57，PR #10642，commit `17aca2bedb`） | 网络超时发生在服务端接收请求后，重复推理/产生副作用 | 本轮采纳保守边界：只允许连接建立失败做同 provider 传输重试；发送阶段超时不在本 provider 自动重放，外层既有 provider failover 策略不变。追加服务端命中计数测试。 |
+| Claude API base URL 已包含 endpoint 后缀（v4.0.54，#6292，commit `49e07f608a`） | 非 full-url 模式重复拼接路径导致模型发现 404 | 本轮采纳到 Anthropic 模型发现候选 URL：识别 `/v1/messages`、`/claude/v1/messages`、`/chat/completions` 与 `/v1/chat/completions`，回退到 provider 根目录。 |
+| Codex Desktop state DB 位于 `CODEX_HOME/sqlite/`（v4.0.49，#4289，commit `8fb0f4bca`） | 统一会话迁移/标题读取只查 root DB，导致桌面会话历史空缺或迁错库 | 本轮采纳共享 Codex state DB 路径发现，依次纳入 root、`sqlite/`、显式 sqlite_home；新增默认 sqlite 子目录测试。 |
+| Claude API-key 模型发现必须带 `x-api-key` 和版本头（v4.0.49，#3738，commit `0db20b467`） | 检查当前 fork 后发现已有 Anthropic strategy 同时发送 `x-api-key` 与 `anthropic-version: 2023-06-01`，该行为已覆盖 | 无需额外代码改动，记为既有等效实现。 |
+| Codex current-time reminder 破坏前缀缓存（v4.0.57，PR #10650，commit `b29d60af51`） | 周期性 developer 时间提示并入 system 前缀会降低第三方缓存命中，已由桌面本地测量证明 | 已确认当前 CLI 的 Responses→Chat 会把 developer 一律折叠进首条 system；有真实性能价值，但还要同时覆盖 Chat 与 Anthropic 转换、工具调用/结果紧邻性及多轮前缀不变性。本轮不做半边修复，列为下一专项。 |
+| Codex/Claude thinking 拒绝与 Responses priming timeout（v4.0.53 #10446/#10460；开放 PR #10670） | #10670 当前 CLI 的 `started_at.elapsed()` 已从发送阶段共享同一绝对预算，比逐个 SSE event 重置更严格；Claude thinking disabled rectifier 尚需对照上游拒绝识别与重试协议 | #10670 不需要补丁；#10446/#10460 暂列待对照，避免误把 thinking 关闭与签名清理混为一类。 |
+
+### 桌面版 Release 与未合并 PR
+
+桌面版参考 `farion1231/cc-switch` 最新 Release 为 `v4.0.58`，发布于 2026-12-18 14:45:53 UTC。Release/changelog 中的其他 AI 工具新增/修复不纳入；本轮筛选 v4.0.48–v4.0.58 及当前仍开放的 Codex、ClaudeCode 候选和共享实现。桌面 PR 的合并状态以 2026-12-18 查询时为准：
+
+| PR | 上游状态/创建时间 | 适用性与决定 | 本 fork 落地 |
+|---|---|---|---|
+| #10719 | open，2026-12-18 | 用量统计模型 ID 含冒号命名空间（如 `cn:kimi-*`）被旧逻辑误当后缀截断，已有完整 ID 定价也无法命中；兼容 Codex/Claude 代理用量 | **选择性采纳**：先匹配保留冒号的归一化 ID，再回退旧的冒号后缀清理；增加冒号命名空间及 `:free` 回退测试。 |
+| #10689 | open，2026-12-17 | Codex 官方历史迁入统一桶时残留线程 `gpt-*` 模型名，第三方续聊报错；Linux/macOS 共用 state DB 代码 | **选择性采纳**：仅官方迁移清空模型字段，先备份 DB；其他 provider 迁移保留模型值；单元测试校验未迁移的 custom 行不变。 |
+| #10615 | open，2026-12-15 | Codex 转换桥生成无加密状态的 reasoning id，第三方原生 Responses API 可能拒绝并 400 | **选择性采纳**：只清理无可用 `encrypted_content` 的 reasoning ID，保留所有摘要、正文、function_call 与 call_id，`store: true` 保持原样；加入请求转发回归测试。 |
+| #10671 | open，2026-12-17 | Claude 会话的桥接 reasoning signature 被上游拒绝后，后续轮次可能重复回放 | **暂缓专项设计**：桌面实现新增跨请求签名拒绝缓存（provider/session/base URL/model 隔离）及 opaque-state 整流，约 400 行改动；当前 CLI 仅有单次请求 thinking signature rectifier、没有等价 bridge-state 生命周期。不是将其当作已修复；列入非阻塞待办，需单独构造 Claude 会话回放复现并验证缓存边界后再移植。 |
+| #10628 | open，2026-12-16 | Codex 隐藏推理耗时纳入 token/s 统计；数据来源和用量视图依赖桌面聚合路径 | 暂不移植：先确认 CLI 原始 session/proxy 行是否同时包含对应时间戳，避免把桌面统计口径直接套用。 |
+| #10627 | open，2026-12-16 | Codex API-key 模型发现安全导入；包含桌面端目录 UI/提示流程 | 暂不移植 UI/导入交互；若后续确认共享 CLI discovery 服务存在相同不安全写入，单独评估纯服务层修复。 |
+| #10588 | open，2026-12-15 | Codex app-server 进程分类器未跳过带值全局参数 | 不适用：当前 CLI 不包含桌面版 `codex_client_catalog` 进程分类模块。 |
+| #10638 | open，2026-12-16 | 桌面设置页显示备份读取失败并提供重试 | UI 专属，不适合当前无对应界面的 CLI。 |
+
+### 本轮验证与采纳状态
+
+截至 2026-12-18，本工作树选择性包含 CLI #638（仅 Claude 路径）、#632、#612，以及桌面 #10689、#10615、#10599、#9660、#10673、`error: null`、#10642、#6292、#4289 和开放 PR #10719 对应修复。第二轮独立盲审发现的浮点 `u32` 上界低风险问题已补边界检查及回归；第三轮独立盲审无发现。完整隔离 HOME 的 `cargo test --lib` 为 4,715 通过、2 忽略；配置 152 项、迁移 39 项、Responses 请求兼容 5 项、stream-check 15 项、原生 Codex Responses 转发及本轮新增失败复现测试均通过。`cargo fmt --check`、`git diff --check` 通过。普通 `cargo clippy` 受仓库既有 `src/cli/tui/ui/home_chart.rs` 的 `clippy::reversed_empty_ranges` deny lint 阻断；使用 `cargo clippy -- -A clippy::reversed_empty_ranges` 后通过（仓库仍有既有 warnings）。本次发布版本按本 fork 实际进展定为 v5.11.9，并非上游版本号同步。v4.0.58 中 Gemini Native 等多协议新增、Antigravity/其他 CLI 工具修复均排除；Claude Code Copilot `/model` 问题 #10726 已评估但本 fork 无相同 Copilot warmup 替换路径，列为不适用；Codex Gemini Native、DeepSeek 专属模型目录和桌面 Codex 旧模型提示分别为较大协议支持、厂商预设/桌面 UI 范围，不移植。
+
+### 非阻塞遗留项
+
+1. 桌面版 #10671 Claude 跨轮签名拒绝缓存：需要独立确认 CLI 可重现条件并设计 per-session/provider 隔离，当前不应宣称已修复。
+2. CLI v5.12.1 #614–#619 的性能改造：待围绕启动、session scan、Codex 导入和 TUI usage 分批做本 fork 基准对照，尤其先处理任何 schema 变更的回滚/桌面互通矩阵。
+3. 桌面 #10628/#10627：先验证 CLI 是否拥有相同 token 时间数据/模型发现数据流，再判定共享层 bug，不复制桌面 UI。
+4. Codex current-time reminder 前缀缓存修复 #10650：须同时覆盖 Chat 与 Anthropic 格式并保证工具 call/result 连续、累积历史前缀稳定；作为单独缓存性能专项评估，不可仅改一条转换路径。
+5. schema 27 到上游 31 的兼容边界仍未解决；旧版回退与 WebDAV/S3/桌面互通是独立数据完整性验收，不随本轮其他小修一并升级。

@@ -6,7 +6,7 @@
 
 **通过交互式 TUI 或脚本化 CLI，统一管理 Claude Code、Codex、Gemini、OpenCode、Hermes、OpenClaw 和 Pi。**
 
-[![Version](https://img.shields.io/badge/version-5.11.8-blue.svg)](https://github.com/AjianNie/cc-switch-cli/releases)
+[![Version](https://img.shields.io/badge/version-5.11.9-blue.svg)](https://github.com/AjianNie/cc-switch-cli/releases)
 [![Prebuilt binaries](https://img.shields.io/badge/prebuilt-Linux%20x64%20%7C%20ARM64-lightgrey.svg)](https://github.com/AjianNie/cc-switch-cli/releases)
 [![Built with Rust](https://img.shields.io/badge/built%20with-Rust-orange.svg)](https://www.rust-lang.org/)
 
@@ -64,7 +64,7 @@ cc-switch provider list              # 列出供应商
 cc-switch provider switch <id>       # 切换供应商
 cc-switch use <id>                   # 切换供应商（快捷命令）
 cc-switch provider export <id>       # 导出 Claude 供应商为独立 settings 文件
-cc-switch provider stream-check <id> # 检查供应商流式健康
+cc-switch provider stream-check <id> # 检查供应商 HTTP 连通性
 cc-switch start claude <id>          # 用指定供应商启动 Claude，不切换全局供应商
 cc-switch start codex <id>           # 用指定供应商启动 Codex，不切换全局供应商
 cc-switch start codex <id> --shared-sessions # 不同供应商共享持久化 Codex 历史
@@ -110,7 +110,7 @@ curl -fsSL https://raw.githubusercontent.com/AjianNie/cc-switch-cli/main/install
 
 手动下载时，请从 [最新 Release](https://github.com/AjianNie/cc-switch-cli/releases/latest) 选择 `cc-switch-cli-linux-x64.tar.gz` 或 `cc-switch-cli-linux-arm64.tar.gz`。
 
-更新已有的源码版或手动安装版，可直接运行 `cc-switch update`。也可以重新执行上面的安装命令，或运行 `bash <(curl -fsSL https://raw.githubusercontent.com/AjianNie/cc-switch-cli/main/install.sh) v5.11.8` 安装指定版本。Homebrew 管理的安装应使用 `brew upgrade cc-switch`。
+更新已有的源码版或手动安装版，可直接运行 `cc-switch update`。也可以重新执行上面的安装命令，或运行 `bash <(curl -fsSL https://raw.githubusercontent.com/AjianNie/cc-switch-cli/main/install.sh) v5.11.9` 安装指定版本。Homebrew 管理的安装应使用 `brew upgrade cc-switch`。
 
 macOS 和 Windows 当前没有预编译 Release 包，请从源码构建。
 
@@ -149,7 +149,7 @@ Copy-Item target\release\cc-switch.exe "$env:LOCALAPPDATA\cc-switch\cc-switch.ex
 Pi 供应商遵循原生的增量管理模型：是否启用完全取决于 `models.json.providers` 中的成员关系。CC-Switch 不会修改 Pi 的登录凭据或全局默认供应商/模型。
 Pi TUI 延续其他应用的表格、表单与快捷键交互，并将预设、系统提示词和 Prompt Templates 分为独立页面。
 
-**功能：** 一键切换、Claude 独立 settings 导出、多端点支持、API 密钥管理、远端模型发现，以及按应用提供的速度测试、流式健康检查等诊断能力。
+**功能：** 一键切换、Claude 独立 settings 导出、多端点支持、API 密钥管理、远端模型发现，以及按应用提供的速度测试、HTTP 连通性检查等诊断能力。
 
 ```bash
 cc-switch provider list              # 列出所有供应商
@@ -162,7 +162,7 @@ cc-switch provider duplicate <id>    # 复制供应商
 cc-switch provider delete <id>       # 删除供应商
 cc-switch provider export <id>       # 导出到当前目录 ./.claude/settings.local.json 并供 Claude 自动加载
 cc-switch provider speedtest <id>    # 测试 API 延迟
-cc-switch provider stream-check <id> # 执行流式健康检查
+cc-switch provider stream-check <id> # 检查供应商 HTTP 连通性
 cc-switch provider fetch-models <id> # 拉取远端模型列表
 cc-switch provider export <id> --output ~/.claude/settings-demo.json # 自定义 settings 文件路径
 ```

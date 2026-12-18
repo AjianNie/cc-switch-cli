@@ -150,7 +150,7 @@ pub fn maybe_migrate_codex_third_party_history_provider_bucket(
     let migrated_jsonl_files =
         migrate_codex_jsonl_files(&codex_dir, &source_provider_ids, &backup_root)?;
     let migrated_state_rows =
-        migrate_codex_state_dbs(&codex_dir, &source_provider_ids, &backup_root)?;
+        migrate_codex_state_dbs(&codex_dir, &source_provider_ids, &backup_root, false)?;
 
     let source_provider_ids_vec: Vec<String> = source_provider_ids.iter().cloned().collect();
     crate::settings::mark_codex_third_party_history_provider_bucket_migrated(
@@ -237,7 +237,7 @@ pub fn maybe_migrate_codex_official_history_to_unified_bucket(
     let migrated_jsonl_files =
         migrate_codex_jsonl_files(&codex_dir, &source_provider_ids, &backup_root)?;
     let migrated_state_rows =
-        migrate_codex_state_dbs(&codex_dir, &source_provider_ids, &backup_root)?;
+        migrate_codex_state_dbs(&codex_dir, &source_provider_ids, &backup_root, true)?;
     write_backup_generation_meta(&backup_root, &codex_dir_key)?;
 
     let outcome = CodexHistoryProviderBucketMigrationOutcome {
@@ -1478,16 +1478,28 @@ fn migrate_codex_state_dbs(
     codex_dir: &Path,
     source_provider_ids: &BTreeSet<String>,
     backup_root: &Path,
+    clear_model: bool,
 ) -> Result<usize, AppError> {
     let config_text = read_codex_config_text().unwrap_or_default();
     let mut migrated = 0;
     for db_path in codex_state_db_paths(codex_dir, &config_text) {
-        migrated += migrate_codex_state_db_provider_bucket(
-            &db_path,
-            codex_dir,
-            source_provider_ids,
-            backup_root,
-        )?;
+        migrated += if clear_model {
+            migrate_codex_state_db_provider_bucket_to(
+                &db_path,
+                codex_dir,
+                source_provider_ids,
+                CC_SWITCH_CODEX_MODEL_PROVIDER_ID,
+                backup_root,
+                true,
+            )?
+        } else {
+            migrate_codex_state_db_provider_bucket(
+                &db_path,
+                codex_dir,
+                source_provider_ids,
+                backup_root,
+            )?
+        };
     }
     Ok(migrated)
 }
@@ -1497,6 +1509,24 @@ fn migrate_codex_state_db_provider_bucket(
     codex_dir: &Path,
     source_provider_ids: &BTreeSet<String>,
     backup_root: &Path,
+) -> Result<usize, AppError> {
+    migrate_codex_state_db_provider_bucket_to(
+        db_path,
+        codex_dir,
+        source_provider_ids,
+        CC_SWITCH_CODEX_MODEL_PROVIDER_ID,
+        backup_root,
+        false,
+    )
+}
+
+fn migrate_codex_state_db_provider_bucket_to(
+    db_path: &Path,
+    codex_dir: &Path,
+    source_provider_ids: &BTreeSet<String>,
+    target_provider_id: &str,
+    backup_root: &Path,
+    clear_model: bool,
 ) -> Result<usize, AppError> {
     if !db_path.exists() || source_provider_ids.is_empty() {
         return Ok(0);
@@ -1529,10 +1559,14 @@ fn migrate_codex_state_db_provider_bucket(
 
     backup_codex_state_db(db_path, codex_dir, backup_root, &conn)?;
 
-    let update_sql =
-        format!("UPDATE threads SET model_provider = ? WHERE model_provider IN ({placeholders})");
+    let has_model_column = Database::has_column(&conn, "threads", "model")?;
+    let update_sql = if clear_model && has_model_column {
+        format!("UPDATE threads SET model_provider = ?, model = NULL WHERE model_provider IN ({placeholders})")
+    } else {
+        format!("UPDATE threads SET model_provider = ? WHERE model_provider IN ({placeholders})")
+    };
     let mut values = Vec::with_capacity(source_provider_ids.len() + 1);
-    values.push(CC_SWITCH_CODEX_MODEL_PROVIDER_ID.to_string());
+    values.push(target_provider_id.to_string());
     values.extend(source_provider_ids.iter().cloned());
     let tx = conn
         .transaction()
@@ -2079,6 +2113,58 @@ base_url = "https://proxy.example/v1"
                 .and_then(|value| value.as_str()),
             Some("custom")
         );
+    }
+
+    #[test]
+    fn official_unify_migration_clears_only_migrated_thread_model_overrides() {
+        let dir = tempdir().expect("tempdir");
+        let codex_dir = dir.path().join(".codex");
+        let backup_root = dir.path().join("backup");
+        fs::create_dir_all(&codex_dir).expect("create codex dir");
+        let state_db_path = codex_dir.join(CODEX_STATE_DB_FILENAME);
+        let conn = Connection::open(&state_db_path).expect("open state db");
+        conn.execute_batch(
+            "CREATE TABLE threads (
+                id TEXT PRIMARY KEY,
+                model_provider TEXT NOT NULL,
+                model TEXT
+            );
+            INSERT INTO threads (id, model_provider, model) VALUES
+                ('openai-thread', 'openai', 'gpt-6.2-sol'),
+                ('custom-thread', 'custom', 'deepseek-flash');",
+        )
+        .expect("seed state db");
+        drop(conn);
+
+        let migrated = migrate_codex_state_db_provider_bucket_to(
+            &state_db_path,
+            &codex_dir,
+            &source_ids(&[OFFICIAL_OPENAI_CODEX_MODEL_PROVIDER_ID]),
+            CC_SWITCH_CODEX_MODEL_PROVIDER_ID,
+            &backup_root,
+            true,
+        )
+        .expect("migrate state db with model clearing");
+        assert_eq!(migrated, 1);
+
+        let conn = Connection::open(&state_db_path).expect("reopen state db");
+        let row = |thread_id: &str| -> (String, Option<String>) {
+            conn.query_row(
+                "SELECT model_provider, model FROM threads WHERE id = ?1",
+                [thread_id],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .expect("read thread")
+        };
+        assert_eq!(row("openai-thread"), ("custom".to_string(), None));
+        assert_eq!(
+            row("custom-thread"),
+            ("custom".to_string(), Some("deepseek-flash".to_string()))
+        );
+        assert!(backup_root
+            .join("state")
+            .join(CODEX_STATE_DB_FILENAME)
+            .exists());
     }
 
     #[test]

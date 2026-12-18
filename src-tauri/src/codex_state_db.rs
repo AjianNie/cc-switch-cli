@@ -1,6 +1,6 @@
 //! Locate Codex's per-thread state SQLite databases.
 //!
-//! Codex normally stores `state_5.sqlite` under `CODEX_HOME`, but the
+//! Codex stores `state_5.sqlite` under `CODEX_HOME` or `CODEX_HOME/sqlite`, but the
 //! `sqlite_home` config key or `CODEX_SQLITE_HOME` can move it elsewhere.
 //! History migration and session-title lookup must resolve the same paths.
 
@@ -15,6 +15,10 @@ const CODEX_SQLITE_HOME_ENV: &str = "CODEX_SQLITE_HOME";
 pub(crate) fn codex_state_db_paths(config_dir: &Path, config_text: &str) -> Vec<PathBuf> {
     let mut paths = Vec::new();
     push_unique_path(&mut paths, config_dir.join(CODEX_STATE_DB_FILENAME));
+    push_unique_path(
+        &mut paths,
+        config_dir.join("sqlite").join(CODEX_STATE_DB_FILENAME),
+    );
 
     // Codex config takes precedence over the environment override.
     if let Some(sqlite_home) = sqlite_home_from_codex_config(config_text) {
@@ -95,6 +99,19 @@ mod tests {
     }
 
     #[test]
+    fn includes_default_sqlite_subdirectory_without_override() {
+        let temp = tempdir().expect("tempdir");
+        let paths = codex_state_db_paths(temp.path(), "");
+        assert_eq!(
+            paths,
+            vec![
+                temp.path().join(CODEX_STATE_DB_FILENAME),
+                temp.path().join("sqlite").join(CODEX_STATE_DB_FILENAME),
+            ]
+        );
+    }
+
+    #[test]
     fn includes_config_sqlite_home_after_default_path() {
         let temp = tempdir().expect("tempdir");
         let sqlite_home = temp.path().join("sqlite-home");
@@ -104,6 +121,7 @@ mod tests {
             codex_state_db_paths(temp.path(), &config_text),
             vec![
                 temp.path().join(CODEX_STATE_DB_FILENAME),
+                temp.path().join("sqlite").join(CODEX_STATE_DB_FILENAME),
                 sqlite_home.join(CODEX_STATE_DB_FILENAME),
             ]
         );
@@ -116,7 +134,10 @@ mod tests {
 
         assert_eq!(
             codex_state_db_paths(temp.path(), &config_text),
-            vec![temp.path().join(CODEX_STATE_DB_FILENAME)]
+            vec![
+                temp.path().join(CODEX_STATE_DB_FILENAME),
+                temp.path().join("sqlite").join(CODEX_STATE_DB_FILENAME),
+            ]
         );
     }
 
@@ -132,6 +153,7 @@ mod tests {
             codex_state_db_paths(&config_dir, "model = 'gpt-5'\n"),
             vec![
                 config_dir.join(CODEX_STATE_DB_FILENAME),
+                config_dir.join("sqlite").join(CODEX_STATE_DB_FILENAME),
                 sqlite_home.join(CODEX_STATE_DB_FILENAME),
             ]
         );
@@ -151,6 +173,7 @@ mod tests {
             codex_state_db_paths(&config_dir, &config_text),
             vec![
                 config_dir.join(CODEX_STATE_DB_FILENAME),
+                config_dir.join("sqlite").join(CODEX_STATE_DB_FILENAME),
                 config_home.join(CODEX_STATE_DB_FILENAME),
             ]
         );

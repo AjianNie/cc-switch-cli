@@ -66,13 +66,45 @@ pub(crate) fn normalize_call_id_less_tool_outputs(body: &mut Value) -> bool {
     changed
 }
 
+/// Chat-format bridges can produce reasoning entries with synthetic IDs but no
+/// encrypted state that the IDs refer to. Native Responses providers reject
+/// those stale references; remove only the unverifiable reasoning ID while
+/// preserving summaries, content, and tool-call identifiers.
+pub(crate) fn strip_unverifiable_reasoning_ids(body: &mut Value) -> usize {
+    if body.get("store").and_then(Value::as_bool) == Some(true) {
+        return 0;
+    }
+    let Some(items) = body.get_mut("input").and_then(Value::as_array_mut) else {
+        return 0;
+    };
+
+    let mut stripped = 0;
+    for item in items {
+        if item.get("type").and_then(Value::as_str) != Some("reasoning") {
+            continue;
+        }
+        let has_encrypted_state = item
+            .get("encrypted_content")
+            .and_then(Value::as_str)
+            .is_some_and(|encrypted| !encrypted.is_empty());
+        if has_encrypted_state {
+            continue;
+        }
+        stripped += usize::from(
+            item.as_object_mut()
+                .is_some_and(|object| object.remove("id").is_some()),
+        );
+    }
+    stripped
+}
+
 fn input_text_part(text: &str) -> Value {
     json!({ "type": "input_text", "text": text })
 }
 
 #[cfg(test)]
 mod tests {
-    use super::normalize_call_id_less_tool_outputs;
+    use super::{normalize_call_id_less_tool_outputs, strip_unverifiable_reasoning_ids};
     use serde_json::json;
 
     #[test]
@@ -109,6 +141,37 @@ mod tests {
         let normalized = body.clone();
         assert!(!normalize_call_id_less_tool_outputs(&mut body));
         assert_eq!(body, normalized);
+    }
+
+    #[test]
+    fn strips_unverifiable_reasoning_ids_but_preserves_other_state() {
+        let mut body = json!({
+            "store": false,
+            "input": [
+                {"type":"reasoning", "id":"rs_bridge", "summary":[{"type":"summary_text","text":"kept"}], "content":[{"type":"reasoning_text","text":"thought"}], "encrypted_content":null},
+                {"type":"function_call", "id":"fc_1", "call_id":"call_1"},
+                {"type":"function_call_output", "id":"fco_1", "call_id":"call_1"},
+                {"type":"reasoning", "id":"rs_native", "encrypted_content":"gAAAA-state"}
+            ]
+        });
+        assert_eq!(strip_unverifiable_reasoning_ids(&mut body), 1);
+        assert!(body["input"][0].get("id").is_none());
+        assert_eq!(body["input"][0]["summary"][0]["text"], "kept");
+        assert_eq!(body["input"][0]["content"][0]["text"], "thought");
+        assert_eq!(body["input"][1]["id"], "fc_1");
+        assert_eq!(body["input"][2]["call_id"], "call_1");
+        assert_eq!(body["input"][3]["id"], "rs_native");
+        let once = body.clone();
+        assert_eq!(strip_unverifiable_reasoning_ids(&mut body), 0);
+        assert_eq!(body, once);
+    }
+
+    #[test]
+    fn preserves_unverifiable_reasoning_ids_when_response_storage_is_enabled() {
+        let mut body = json!({"store":true, "input":[{"type":"reasoning", "id":"rs_1"}]});
+        let original = body.clone();
+        assert_eq!(strip_unverifiable_reasoning_ids(&mut body), 0);
+        assert_eq!(body, original);
     }
 
     #[test]

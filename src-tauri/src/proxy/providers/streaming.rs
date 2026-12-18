@@ -60,24 +60,88 @@ struct DeltaFunction {
 
 #[derive(Debug, Deserialize)]
 struct Usage {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_loose_u32")]
     prompt_tokens: u32,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_loose_u32")]
     completion_tokens: u32,
     #[serde(default)]
     prompt_tokens_details: Option<PromptTokensDetails>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_loose_optional_u32")]
     cache_read_input_tokens: Option<u32>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_loose_optional_u32")]
     cache_creation_input_tokens: Option<u32>,
 }
 
 #[derive(Debug, Deserialize)]
 struct PromptTokensDetails {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_loose_u32")]
     cached_tokens: u32,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_loose_u32")]
     cache_write_tokens: u32,
+}
+
+impl Usage {
+    fn has_any_tokens(&self) -> bool {
+        self.prompt_tokens != 0
+            || self.completion_tokens != 0
+            || self
+                .cache_read_input_tokens
+                .is_some_and(|tokens| tokens != 0)
+            || self
+                .cache_creation_input_tokens
+                .is_some_and(|tokens| tokens != 0)
+            || self.prompt_tokens_details.as_ref().is_some_and(|details| {
+                details.cached_tokens != 0 || details.cache_write_tokens != 0
+            })
+    }
+}
+
+fn loose_u32_value(value: &serde_json::Value) -> Option<u32> {
+    let number = match value {
+        serde_json::Value::Number(number) => {
+            if let Some(tokens) = number.as_u64() {
+                return u32::try_from(tokens).ok();
+            }
+            number.as_f64()?
+        }
+        serde_json::Value::String(text) => {
+            let text = text.trim();
+            if text.is_empty() {
+                return None;
+            }
+            if let Ok(tokens) = text.parse::<u64>() {
+                return u32::try_from(tokens).ok();
+            }
+            text.parse::<f64>().ok()?
+        }
+        _ => return None,
+    };
+    if !number.is_finite() || number < 0.0 {
+        return None;
+    }
+    let truncated = number.trunc();
+    // `u32::MAX as f64` rounds up to 2^32, so compare against the
+    // exclusive upper bound rather than the rounded representation of MAX.
+    if truncated >= (u32::MAX as f64 + 1.0) {
+        return None;
+    }
+    Some(truncated as u32)
+}
+
+fn deserialize_loose_u32<'de, D>(deserializer: D) -> Result<u32, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    Ok(loose_u32_value(&serde_json::Value::deserialize(deserializer)?).unwrap_or(0))
+}
+
+fn deserialize_loose_optional_u32<'de, D>(deserializer: D) -> Result<Option<u32>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    Ok(loose_u32_value(&serde_json::Value::deserialize(
+        deserializer,
+    )?))
 }
 
 #[derive(Debug, Clone)]
@@ -167,7 +231,9 @@ pub fn create_anthropic_sse_stream(
                             // upstreams send the final usage in a trailing chunk whose
                             // `choices` is empty, which the skip below would drop (#323).
                             if let Some(usage) = chunk.usage.as_ref() {
-                                latest_usage = Some(build_stream_usage_json(usage));
+                                if usage.has_any_tokens() || latest_usage.is_none() {
+                                    latest_usage = Some(build_stream_usage_json(usage));
+                                }
                             }
 
                             let Some(choice) = chunk.choices.first() else {
@@ -718,6 +784,16 @@ mod tests {
     use serde_json::Value;
     use std::collections::HashMap;
 
+    #[test]
+    fn loose_usage_rejects_values_at_u32_exclusive_upper_bound() {
+        assert_eq!(
+            loose_u32_value(&serde_json::json!(4294967295.9)),
+            Some(u32::MAX)
+        );
+        assert_eq!(loose_u32_value(&serde_json::json!(4294967296.0)), None);
+        assert_eq!(loose_u32_value(&serde_json::json!("4294967296.0")), None);
+    }
+
     async fn collect_events(input: &str) -> Vec<Value> {
         let upstream = stream::iter(vec![Ok(Bytes::from(input.as_bytes().to_vec()))]);
         let converted = create_anthropic_sse_stream(upstream, StreamCompletion::default());
@@ -1043,6 +1119,41 @@ mod tests {
         assert_eq!(message["content"], serde_json::json!([]));
         assert_eq!(message["stop_reason"], serde_json::Value::Null);
         assert_eq!(message["stop_sequence"], serde_json::Value::Null);
+    }
+
+    #[tokio::test]
+    async fn streaming_accepts_string_float_and_null_usage_fields() {
+        let input = concat!(
+            "data: {\"id\":\"chatcmpl_flex\",\"model\":\"relay-model\",\"choices\":[{\"delta\":{\"content\":\"hello\"}}]}\n\n",
+            "data: {\"id\":\"chatcmpl_flex\",\"model\":\"relay-model\",\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}],\"usage\":{\"prompt_tokens\":\"10\",\"completion_tokens\":10.8,\"prompt_tokens_details\":{\"cached_tokens\":3.9,\"cache_write_tokens\":null},\"cache_read_input_tokens\":null,\"vendor\":{\"ignored\":true}}}\n\n",
+            "data: [DONE]\n\n"
+        );
+        let events = collect_events(input).await;
+        let delta = events
+            .iter()
+            .find(|event| event["type"] == "message_delta")
+            .expect("message_delta with loose usage fields");
+        assert_eq!(delta["usage"]["input_tokens"], 7);
+        assert_eq!(delta["usage"]["output_tokens"], 10);
+        assert_eq!(delta["usage"]["cache_read_input_tokens"], 3);
+        assert!(events.iter().any(|event| event["delta"]["text"] == "hello"));
+    }
+
+    #[tokio::test]
+    async fn invalid_trailing_usage_does_not_clear_previous_valid_usage() {
+        let input = concat!(
+            "data: {\"choices\":[{\"delta\":{\"content\":\"hello\"},\"finish_reason\":\"stop\"}],\"usage\":{\"prompt_tokens\":100,\"completion_tokens\":20,\"prompt_tokens_details\":{\"cached_tokens\":40,\"cache_write_tokens\":0}}}\n\n",
+            "data: {\"choices\":[],\"usage\":{\"prompt_tokens\":-5,\"completion_tokens\":\"NaN\",\"prompt_tokens_details\":{\"cached_tokens\":\"Infinity\",\"cache_write_tokens\":-2}}}\n\n",
+            "data: [DONE]\n\n"
+        );
+        let events = collect_events(input).await;
+        let delta = events
+            .iter()
+            .find(|event| event["type"] == "message_delta")
+            .expect("message_delta should retain prior valid usage");
+        assert_eq!(delta["usage"]["input_tokens"], 60);
+        assert_eq!(delta["usage"]["output_tokens"], 20);
+        assert_eq!(delta["usage"]["cache_read_input_tokens"], 40);
     }
 
     #[tokio::test]

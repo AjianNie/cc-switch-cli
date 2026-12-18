@@ -286,7 +286,11 @@ pub fn responses_to_chat_completions_with_reasoning(
     if let Some(input) = body.get("input") {
         append_responses_input_as_chat_messages(input, &mut messages, &tool_context)?;
     }
-    let messages = collapse_system_messages_to_head(messages);
+    let mut messages = collapse_system_messages_to_head(messages);
+    let dropped = drop_empty_user_messages(&mut messages);
+    if dropped > 0 {
+        log::debug!("[Codex Chat] Dropped {dropped} empty user message(s)");
+    }
     result["messages"] = json!(messages);
 
     let model = body.get("model").and_then(|v| v.as_str()).unwrap_or("");
@@ -564,6 +568,94 @@ fn collapse_system_messages_to_head(messages: Vec<Value>) -> Vec<Value> {
     out
 }
 
+/// Codex compaction can leave a user message containing only empty text. Strict
+/// Chat-compatible upstreams reject `content: ""`; removing it preserves all
+/// remaining history and keeps developer-message collapse semantics intact.
+fn drop_empty_user_messages(messages: &mut Vec<Value>) -> usize {
+    let before = messages.len();
+    messages.retain(|message| {
+        if message.get("role").and_then(Value::as_str) != Some("user") {
+            return true;
+        }
+        match message.get("content") {
+            Some(Value::String(text)) => !text.is_empty(),
+            Some(Value::Array(parts)) => !parts.is_empty(),
+            _ => true,
+        }
+    });
+    before - messages.len()
+}
+
+/// Move user messages recorded between a Responses tool call and its result
+/// after that result batch. Chat APIs require tool results to immediately follow
+/// the assistant tool-call message.
+fn defer_user_messages_inside_tool_calls(items: &[Value]) -> Vec<&Value> {
+    fn call_id(item: &Value) -> Option<&str> {
+        let item_type = item.get("type").and_then(Value::as_str)?;
+        let id = match item_type {
+            "function_call" | "custom_tool_call" | "tool_search_call" => {
+                item.get("call_id").or_else(|| item.get("id"))
+            }
+            "function_call_output" | "custom_tool_call_output" | "tool_search_output" => {
+                item.get("call_id")
+            }
+            _ => return None,
+        };
+        id.and_then(Value::as_str).filter(|id| !id.is_empty())
+    }
+    fn is_tool_result(item: &Value) -> bool {
+        matches!(
+            item.get("type").and_then(Value::as_str),
+            Some("function_call_output" | "custom_tool_call_output" | "tool_search_output")
+        )
+    }
+    fn is_user_message(item: &Value) -> bool {
+        let item_type = item.get("type").and_then(Value::as_str);
+        let is_message = match item_type {
+            Some("message") | None => item.get("role").is_some() || item.get("content").is_some(),
+            Some("input_text" | "input_image" | "input_file" | "input_audio") => true,
+            _ => false,
+        };
+        let role = item.get("role").and_then(Value::as_str).unwrap_or("user");
+        is_message && responses_role_to_chat_role(role) == "user"
+    }
+
+    let mut later_results = HashSet::new();
+    let mut answered_later = vec![false; items.len()];
+    for (answered, item) in answered_later.iter_mut().zip(items).rev() {
+        let Some(id) = call_id(item) else { continue };
+        if is_tool_result(item) {
+            later_results.insert(id);
+        } else {
+            *answered = later_results.remove(id);
+        }
+    }
+
+    let mut ordered = Vec::with_capacity(items.len());
+    let mut deferred = Vec::new();
+    let mut unanswered = HashSet::new();
+    for (item, answered) in items.iter().zip(answered_later) {
+        if is_tool_result(item) {
+            if let Some(id) = call_id(item) {
+                unanswered.remove(id);
+            }
+        } else {
+            if unanswered.is_empty() {
+                ordered.append(&mut deferred);
+            } else if is_user_message(item) {
+                deferred.push(item);
+                continue;
+            }
+            if answered {
+                unanswered.extend(call_id(item));
+            }
+        }
+        ordered.push(item);
+    }
+    ordered.append(&mut deferred);
+    ordered
+}
+
 fn instruction_text(value: &Value) -> String {
     match value {
         Value::String(s) => s.clone(),
@@ -599,7 +691,7 @@ fn append_responses_input_as_chat_messages(
             }));
         }
         Value::Array(items) => {
-            for item in items {
+            for item in defer_user_messages_inside_tool_calls(items) {
                 append_responses_item_as_chat_message(
                     item,
                     messages,
@@ -2103,16 +2195,27 @@ mod tests {
 
     #[test]
     fn responses_request_to_chat_normalizes_empty_message_content() {
-        for role in ["user", "assistant"] {
-            for content in [None, Some(Value::Null), Some(json!("")), Some(json!([]))] {
-                let mut item = json!({"type": "message", "role": role});
-                if let Some(content) = content {
-                    item["content"] = content;
-                }
-                let result = convert_test_input(vec![item]);
-                assert_eq!(result["messages"][0]["role"], role);
-                assert_eq!(result["messages"][0].get("content"), Some(&json!("")));
+        for content in [None, Some(Value::Null), Some(json!("")), Some(json!([]))] {
+            let mut user_item = json!({"type": "message", "role": "user"});
+            if let Some(content) = content.clone() {
+                user_item["content"] = content;
             }
+            let user_result = convert_test_input(vec![user_item]);
+            assert!(
+                user_result["messages"].as_array().unwrap().is_empty(),
+                "empty user message should be dropped: {user_result}"
+            );
+
+            let mut assistant_item = json!({"type": "message", "role": "assistant"});
+            if let Some(content) = content {
+                assistant_item["content"] = content;
+            }
+            let assistant_result = convert_test_input(vec![assistant_item]);
+            assert_eq!(assistant_result["messages"][0]["role"], "assistant");
+            assert_eq!(
+                assistant_result["messages"][0].get("content"),
+                Some(&json!(""))
+            );
         }
     }
 
@@ -2849,6 +2952,44 @@ mod tests {
         assert_eq!(messages[1]["content"], "Keep the reply brief.");
         assert_eq!(messages[2]["role"], "user");
         assert_eq!(messages[2]["content"], "Fallback content.");
+    }
+
+    #[test]
+    fn empty_compacted_user_messages_are_dropped_but_nonempty_messages_remain() {
+        let input = json!({
+            "instructions": "Instructions.",
+            "input": [
+                {"type":"message", "role":"user", "content":[{"type":"input_text", "text":""}]},
+                {"type":"message", "role":"user", "content":[{"type":"input_text", "text":"Continue."}]},
+                {"type":"message", "role":"user", "content":[]}
+            ]
+        });
+        let result = responses_to_chat_completions(input).unwrap();
+        let messages = result["messages"].as_array().unwrap();
+        assert_eq!(messages.len(), 2);
+        assert_eq!(messages[0]["role"], "system");
+        assert_eq!(messages[1]["content"], "Continue.");
+    }
+
+    #[test]
+    fn user_message_between_codex_tool_call_and_result_is_deferred() {
+        let input = json!({
+            "model":"gpt-5.4",
+            "input":[
+                {"type":"function_call", "call_id":"call_1", "name":"read_file", "arguments":"{}"},
+                {"type":"message", "role":"user", "content":"Stop the background task."},
+                {"type":"function_call_output", "call_id":"call_1", "output":"done"},
+                {"type":"message", "role":"user", "content":"Next task."}
+            ]
+        });
+        let result = responses_to_chat_completions(input).unwrap();
+        let messages = result["messages"].as_array().unwrap();
+        assert_eq!(messages[0]["role"], "assistant");
+        assert_eq!(messages[0]["tool_calls"][0]["id"], "call_1");
+        assert_eq!(messages[1]["role"], "tool");
+        assert_eq!(messages[1]["tool_call_id"], "call_1");
+        assert_eq!(messages[2]["content"], "Stop the background task.");
+        assert_eq!(messages[3]["content"], "Next task.");
     }
 
     #[test]

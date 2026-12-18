@@ -5,10 +5,10 @@ use futures::StreamExt;
 use serde_json::{json, Value};
 
 use super::{
-    claude_provider, claude_request_body, closed_base_url, spawn_delayed_body_upstream,
-    spawn_delayed_scripted_streaming_upstream, spawn_delayed_scripted_upstream,
-    spawn_failing_body_upstream, spawn_mock_upstream, spawn_scripted_streaming_upstream,
-    test_router, ScriptedStreamingBody,
+    claude_provider, claude_request_body, closed_base_url, codex_provider,
+    spawn_delayed_body_upstream, spawn_delayed_scripted_streaming_upstream,
+    spawn_delayed_scripted_upstream, spawn_failing_body_upstream, spawn_mock_upstream,
+    spawn_scripted_streaming_upstream, test_router, ScriptedStreamingBody,
 };
 use crate::{
     app_config::AppType,
@@ -19,6 +19,53 @@ use crate::{
         types::RectifierConfig,
     },
 };
+
+#[tokio::test]
+async fn codex_post_timeout_is_not_replayed_to_the_same_upstream() {
+    let (url, hits, _bodies, server) = spawn_delayed_scripted_streaming_upstream(vec![
+        (
+            Duration::from_millis(100),
+            StatusCode::OK,
+            ScriptedStreamingBody::Sse(
+                "event: response.created\ndata: {\"type\":\"response.created\",\"response\":{\"id\":\"resp_1\"}}\n\n",
+            ),
+        ),
+        (
+            Duration::from_millis(0),
+            StatusCode::OK,
+            ScriptedStreamingBody::Sse(
+                "event: response.created\ndata: {\"type\":\"response.created\",\"response\":{\"id\":\"resp_2\"}}\n\n",
+            ),
+        ),
+    ])
+    .await;
+    let provider = codex_provider("codex-relay", &url, false);
+    let (_db, router) = test_router().await;
+    let forwarder = RequestForwarder::new(router).expect("create forwarder");
+
+    let result = forwarder
+        .forward_response(
+            &AppType::Codex,
+            "/responses",
+            json!({"model":"relay-model", "input":"hello", "stream":true}),
+            &HeaderMap::new(),
+            vec![provider],
+            ForwardOptions {
+                max_retries: 1,
+                request_timeout: Some(Duration::from_millis(30)),
+                bypass_circuit_breaker: true,
+            },
+            RectifierConfig::default(),
+        )
+        .await;
+
+    assert!(
+        result.is_err(),
+        "an ambiguous timed-out POST must not be replayed"
+    );
+    assert_eq!(hits.count.load(Ordering::SeqCst), 1);
+    server.abort();
+}
 
 #[tokio::test]
 async fn single_provider_buffered_claude_non_2xx_returns_upstream_error() {

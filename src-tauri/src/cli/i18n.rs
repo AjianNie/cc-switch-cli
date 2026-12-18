@@ -782,9 +782,9 @@ pub mod texts {
 
     pub fn tui_stream_check_title() -> &'static str {
         if is_chinese() {
-            "健康检查"
+            "连通性检查"
         } else {
-            "Stream Check"
+            "Connectivity Check"
         }
     }
 
@@ -4104,9 +4104,9 @@ pub mod texts {
 
     pub fn tui_key_stream_check() -> &'static str {
         if is_chinese() {
-            "健康检查"
+            "连通性检查"
         } else {
-            "stream check"
+            "connectivity check"
         }
     }
 
@@ -4120,25 +4120,33 @@ pub mod texts {
 
     pub fn tui_stream_check_status_operational() -> &'static str {
         if is_chinese() {
-            "正常"
+            "可达"
         } else {
-            "operational"
+            "reachable"
         }
     }
 
     pub fn tui_stream_check_status_degraded() -> &'static str {
         if is_chinese() {
-            "降级"
+            "可达（响应较慢）"
         } else {
-            "degraded"
+            "reachable (slow)"
         }
     }
 
     pub fn tui_stream_check_status_failed() -> &'static str {
         if is_chinese() {
-            "失败"
+            "不可达"
         } else {
-            "failed"
+            "unreachable"
+        }
+    }
+
+    pub fn tui_stream_check_scope() -> &'static str {
+        if is_chinese() {
+            "仅检查 HTTP 连通性，不验证 API 密钥、模型或推理能力。"
+        } else {
+            "Checks HTTP reachability only. API keys, models, and inference are not verified."
         }
     }
 
@@ -7525,9 +7533,9 @@ pub mod texts {
 
     pub fn tui_stream_check_title_with_provider(provider_name: &str) -> String {
         if is_chinese() {
-            format!("健康检查: {}", provider_name)
+            format!("连通性检查: {}", provider_name)
         } else {
-            format!("Stream Check: {}", provider_name)
+            format!("Connectivity Check: {}", provider_name)
         }
     }
 
@@ -8389,25 +8397,25 @@ pub mod texts {
 
     pub fn tui_toast_stream_check_finished() -> &'static str {
         if is_chinese() {
-            "健康检查完成。"
+            "连通性检查完成。"
         } else {
-            "Stream check finished."
+            "Connectivity check finished."
         }
     }
 
     pub fn tui_toast_stream_check_failed(err: &str) -> String {
         if is_chinese() {
-            format!("健康检查失败: {err}")
+            format!("连通性检查失败: {err}")
         } else {
-            format!("Stream check failed: {err}")
+            format!("Connectivity check failed: {err}")
         }
     }
 
     pub fn tui_toast_stream_check_unavailable(err: &str) -> String {
         if is_chinese() {
-            format!("健康检查不可用: {err}")
+            format!("连通性检查不可用: {err}")
         } else {
-            format!("Stream check unavailable: {err}")
+            format!("Connectivity check unavailable: {err}")
         }
     }
 

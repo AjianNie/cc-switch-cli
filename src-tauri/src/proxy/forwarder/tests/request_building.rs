@@ -1790,7 +1790,11 @@ async fn codex_native_responses_normalizes_call_less_receipts_before_forwarding(
         "previous_response_id": "resp_previous",
         "input": [
             {"type": "function_call_output", "id": "fco_1", "output": "delegated task"},
-            {"type": "function_call_output", "call_id": "call_previous", "output": "paired result"}
+            {"type": "function_call_output", "call_id": "call_previous", "output": "paired result"},
+            {"type": "reasoning", "id": "rs_resp_bridge", "summary": [{"type": "summary_text", "text": "kept summary"}], "content": [{"type": "reasoning_text", "text": "kept thought"}], "encrypted_content": null},
+            {"type": "function_call", "id": "fc_call_1", "call_id": "call_1", "name": "exec_command", "arguments": "{}"},
+            {"type": "function_call_output", "id": "fco_call_1", "call_id": "call_1", "output": "ok"},
+            {"type": "reasoning", "id": "rs_native", "summary": [], "encrypted_content": "gAAAA-native"}
         ]
     });
 
@@ -1825,6 +1829,14 @@ async fn codex_native_responses_normalizes_call_less_receipts_before_forwarding(
         input[1],
         json!({"type": "function_call_output", "call_id": "call_previous", "output": "paired result"})
     );
+    assert!(input[2].get("id").is_none());
+    assert_eq!(input[2]["summary"][0]["text"], "kept summary");
+    assert_eq!(input[2]["content"][0]["text"], "kept thought");
+    assert_eq!(input[3]["id"], "fc_call_1");
+    assert_eq!(input[3]["call_id"], "call_1");
+    assert_eq!(input[4]["id"], "fco_call_1");
+    assert_eq!(input[4]["call_id"], "call_1");
+    assert_eq!(input[5]["id"], "rs_native");
     assert_eq!(sent[0]["previous_response_id"], "resp_previous");
 
     server.abort();

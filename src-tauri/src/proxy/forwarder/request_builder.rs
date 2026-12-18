@@ -394,6 +394,9 @@ impl RequestForwarder {
             super::super::providers::codex_responses_request_compat::normalize_call_id_less_tool_outputs(
                 &mut filtered_body,
             );
+            super::super::providers::codex_responses_request_compat::strip_unverifiable_reasoning_ids(
+                &mut filtered_body,
+            );
         }
         let force_identity_encoding = needs_transform
             || codex_responses_to_chat

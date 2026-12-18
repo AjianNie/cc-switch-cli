@@ -962,7 +962,8 @@ pub fn create_responses_sse_stream_from_chat_with_context<E: std::error::Error +
                             Err(_) => continue,
                         };
 
-                        if event_name.as_deref() == Some("error") || chunk.get("error").is_some() {
+                        if event_name.as_deref() == Some("error")
+                            || chunk.get("error").is_some_and(|error| !error.is_null()) {
                             let (message, error_type) = extract_chat_sse_error(&chunk);
                             yield Ok(state.failed_event(message, error_type));
                             stream_failed = true;
@@ -1513,6 +1514,18 @@ mod tests {
         assert!(output.contains("bad request"));
         assert!(output.contains("invalid_request_error"));
         assert!(!output.contains("event: response.completed"));
+    }
+
+    #[tokio::test]
+    async fn chat_sse_null_error_field_does_not_fail_the_response() {
+        let output = collect(vec![
+            "data: {\"id\":\"chatcmpl_1\",\"model\":\"gpt-5.4\",\"choices\":[{\"delta\":{\"content\":\"hello\"},\"finish_reason\":\"stop\"}],\"error\":null}\n\n",
+            "data: [DONE]\n\n",
+        ])
+        .await;
+        assert!(output.contains("hello"));
+        assert!(output.contains("event: response.completed"));
+        assert!(!output.contains("event: response.failed"));
     }
 
     #[tokio::test]

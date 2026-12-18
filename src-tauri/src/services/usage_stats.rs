@@ -1887,7 +1887,11 @@ fn model_pricing_candidates(model_id: &str) -> Vec<String> {
     }
 
     let mut candidates = Vec::new();
-    let mut queue = vec![cleaned];
+    // A colon can separate either a variant suffix (`:free`) or a user-defined
+    // namespace prefix (`cn:model`). Try the full normalized ID first, then
+    // retain the legacy suffix-stripped candidate as a fallback.
+    let normalized = normalize_model_id_for_pricing(model_id);
+    let mut queue = vec![cleaned, normalized];
 
     while let Some(candidate) = queue.pop() {
         if !push_unique_candidate(&mut candidates, candidate.clone()) {
@@ -1918,12 +1922,18 @@ fn model_pricing_candidates(model_id: &str) -> Vec<String> {
 }
 
 fn clean_model_id_for_pricing(model_id: &str) -> String {
+    let normalized = normalize_model_id_for_pricing(model_id);
+    normalized
+        .split(':')
+        .next()
+        .unwrap_or(&normalized)
+        .to_string()
+}
+
+fn normalize_model_id_for_pricing(model_id: &str) -> String {
     let normalized = model_id
         .rsplit_once('/')
         .map_or(model_id, |(_, r)| r)
-        .split(':')
-        .next()
-        .unwrap_or(model_id)
         .trim()
         .replace('@', "-")
         .to_ascii_lowercase();
@@ -2088,6 +2098,18 @@ fn should_try_pricing_prefix_match(model_id: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pricing_candidates_preserve_colon_namespaces_and_variant_fallbacks() {
+        let namespace = model_pricing_candidates("cliproxy/cn:kimi-k3.1-pro");
+        assert_eq!(
+            namespace.first().map(String::as_str),
+            Some("cn:kimi-k3.1-pro")
+        );
+
+        let variant = model_pricing_candidates("openrouter/anthropic/claude-haiku-4.5:free");
+        assert!(variant.contains(&"claude-haiku-4.5".to_string()));
+    }
 
     fn local_ts(year: i32, month: u32, day: u32, hour: u32, minute: u32, second: u32) -> i64 {
         match Local.with_ymd_and_hms(year, month, day, hour, minute, second) {
