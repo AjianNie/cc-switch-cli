@@ -1,10 +1,10 @@
-![CC-Switch CLI，一个面向所有 AI CLI 的统一控制台](assets/screenshots/hero.png)
+![CC-Switch CLI，一个面向 ~~御两家~~ AI CLI 的统一控制台](assets/screenshots/hero.png)
 
 <div align="center">
 
 ## CC-Switch CLI
 
-**通过交互式 TUI 或脚本化 CLI，统一管理 Claude Code、Codex、Gemini、OpenCode、Hermes、OpenClaw 和 Pi。**
+**通过交互式 TUI 或脚本化 CLI,统一管理 Claude Code、Codex,注意:暂无计划接入其他AI工具,不会合并上游相关pr**
 
 [![Version](https://img.shields.io/badge/version-5.11.9-blue.svg)](https://github.com/AjianNie/cc-switch-cli/releases)
 [![Prebuilt binaries](https://img.shields.io/badge/prebuilt-Linux%20x64%20%7C%20ARM64-lightgrey.svg)](https://github.com/AjianNie/cc-switch-cli/releases)
